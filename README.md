@@ -30,6 +30,7 @@ Aplikace synchronizuje při otevření, dvě sekundy po změně a jinak každou 
 Nic z toho nepotřebuje klíč, účet ani placenou službu a fotky neopustí zařízení.
 
 - **Věci z fotky:** v šuplíku dej **Přidat věci z fotky**, na věc na fotce klepni a vyber název. Rozpoznává model TinyCLIP přímo v prohlížeči. Zná přes 230 běžných věcí a plete se, proto jen nabízí. Napoprvé se stáhne asi 45 MB, pak funguje i bez internetu.
+- **Místnost z fotek:** vyfotíš stěnu, srovnáš její čtyři rohy a zadáš rozměry. Skříně najde model D-FINE v zařízení (napoprvé asi 27 MB) a z geometrie fotky se spočítá jejich poloha a velikost. Každá stěna se fotí zvlášť.
 - **Skříň z fotky:** z čelní fotky se odhadnou hrany mezi šuplíky, čáry doladíš a podle změřené výšky se spočítají přihrádky.
 - **Tipy:** když věc není zapsaná, aplikace podle slovníku nabídne místa, kde máš podobné věci.
 

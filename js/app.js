@@ -3,7 +3,8 @@ import{getSync,setSync,client,SMSG,DEFREPO}from'./sync.js';
 import{norm,STOP,words,best}from'./search.js';
 import{tipy}from'./tipy.js';
 import{SLOVA}from'./slovnik.js';
-import{bod,cela,stav}from'./rozpoznani.js';
+import{bod,cela,najdi,stav}from'./rozpoznani.js';
+import{kamera,skrin,doPlanu}from'./stena.js';
 import{hrany}from'./hrany.js';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -115,6 +116,7 @@ function dialog(){
  if(D.kind==='cab')h=`<h2>${D.id?'Upravit skříň':'Nová skříň'}</h2>${D.id||!D.pre?'':`<label>Začít od<select id="d-pre">${Object.keys(PRE).map(k=>`<option${k===D.pre?' selected':''}>${k}</option>`).join('')}</select></label>`}${fld('name','Název','text','required')}<div class="g3">${fld('w','Šířka (cm)','number')}${fld('d','Hloubka (cm)','number')}${fld('base','Od země (cm)','number')}</div><h3>Přihrádky shora dolů</h3><p class="soft" style="font-size:14px">Typ, vlastní název (nemusíš vyplnit) a výška v cm</p>${D.comps.map((p,i)=>`<div class="ce"><select id="t${i}" data-ci="${i}" data-k="t" aria-label="Typ">${Object.entries(T).map(([v,t])=>`<option value="${v}"${p.t===v?' selected':''}>${t}</option>`).join('')}</select><input id="n${i}" data-ci="${i}" data-k="n" value="${esc(p.n)}" placeholder="název" aria-label="Název"><input id="h${i}" data-ci="${i}" data-k="h" type="number" inputmode="decimal" step="any" value="${esc(p.h)}" aria-label="Výška v cm"><button type="button" data-rm="${i}" aria-label="Odebrat přihrádku"${D.comps.length<2?' disabled':''}>×</button></div>`).join('')}<div class="row"><button type="button" data-ad="s">+ Šuplík</button><button type="button" data-ad="p">+ Police</button><button type="button" data-ad="d">+ Dvířka</button></div>${D.id?'<button type="button" data-a="rot">Otočit o 90° na plánku</button>':''}${foot(D.id)}`;
  if(D.kind==='item')h=`<h2>Upravit věc</h2>${fld('name','Název','text','required')}${fld('note','Poznámka nebo jiná slova','text','placeholder="Třeba Canon, fotoaparát"')}<label>Kde leží<select id="d-loc" data-k="loc">${rooms().map(r=>cabsOf(r.id).map(c=>`<optgroup label="${esc(r.name+', '+c.name)}">${c.comps.map((p,i)=>{const v=c.id+'|'+p.id;return`<option value="${esc(v)}"${v===D.loc?' selected':''}>${esc(c.name+', '+label(c,i))}</option>`}).join('')}</optgroup>`).join('')).join('')}</select></label>${foot(true)}`;
  if(D.kind==='photo')h=photoView();
+ if(D.kind==='wall')h=wallView();
  if(D.kind==='set')h=setView();
  if(D.kind==='imp')h=impView();
  $('dlg').innerHTML=`<form id="df">${h}</form>`;if(!$('dlg').open)$('dlg').showModal();else $('dlg').scrollTop=sy0;
@@ -126,6 +128,7 @@ function fit(c,r){c.x=clamp(c.x,0,Math.max(0,r.w-c.w));c.y=clamp(c.y,0,Math.max(
 function place(c,r){for(let y=0;y<=r.d-c.d;y+=10)for(let x=0;x<=r.w-c.w;x+=10)if(!cabsOf(r.id).some(o=>x<o.x+o.w&&x+c.w>o.x&&y<o.y+o.d&&y+c.d>o.y)){c.x=x;c.y=y;return}c.x=c.y=0}
 function saveDialog(){
  if(D.kind==='photo')return photoNext();
+ if(D.kind==='wall')return wallNext();
  if(D.kind==='set')return saveSync();
  if(D.kind==='imp')return applyImport(false);
  const name=String(D.name).trim();if(!name)return;
@@ -190,15 +193,19 @@ async function saveSync(){
 // fotky: věci v šuplíku a přihrádky skříně
 let IMG=null,url='';
 const freeImg=()=>{if(url)URL.revokeObjectURL(url);url='';IMG=null};
-const openPhoto=m=>{freeImg();open({kind:'photo',mode:m,step:'pick',cab,comp,list:[],sug:[],pt:null,busy:'',err:'',lines:[],sel:-1,h:'',w:80,base:5})};
+const openPhoto=m=>{freeImg();if(m==='room')return openWall();open({kind:'photo',mode:m,step:'pick',cab,comp,list:[],sug:[],pt:null,busy:'',err:'',lines:[],sel:-1,h:'',w:80,base:5})};
 async function takePhoto(f){
  const me=D;try{const m=await createImageBitmap(f),k=Math.min(1,1400/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=Math.round(m.width*k);c.height=Math.round(m.height*k);c.getContext('2d').drawImage(m,0,0,c.width,c.height);
   const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(D!==me)return;freeImg();IMG=c;url=URL.createObjectURL(b)}
  catch{if(D===me){D.err='Tuhle fotku nejde otevřít. Zkus ji uložit jako JPEG.';dialog()}return}
+ if(D.kind==='wall')return wallPhoto();
  D.step='view';D.err='';
  if(D.mode==='items'){D.sug=[];D.pt=null;dialog();look(()=>cela(IMG),true)}
- else{const w=200,h=Math.round(w*IMG.height/IMG.width),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(IMG,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
-  const l=hrany(g,w,h);D.auto=l.length>1;D.lines=D.auto?l:[.1,.5,.9];dialog()}}
+ else{const l=edges(0,0,1,1);D.auto=l.length>1;D.lines=D.auto?l:[.1,.5,.9];dialog()}}
+// vodorovné hrany ve výřezu fotky (podíly), jako podíly výšky výřezu
+function edges(x0,y0,x1,y1){
+ const W=(x1-x0)*IMG.width,H=(y1-y0)*IMG.height,w=200,h=clamp(Math.round(w*H/W),40,900),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(IMG,x0*IMG.width,y0*IMG.height,W,H,0,0,w,h);
+ const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;return hrany(g,w,h)}
 let turn=0;
 async function look(fn,whole){
  const me=D,t=++turn;D.sug=[];D.whole=whole;D.err='';D.busy='Dívám se…';dialog();
@@ -221,6 +228,50 @@ function photoNext(){
   const l=D.list;l.forEach(name=>put('items',{id:uid(),name,note:'',cab:D.cab,comp:D.comp}));close();render();return toast('Přidáno: '+vec(l.length)+'.')}
  const g=gaps();if(!g.length){D.err='Zadej výšku skříně v cm.';return dialog()}
  open({kind:'cab',pre:'',name:'Skříň',w:D.w,d:45,base:D.base,comps:g.map(h=>({id:uid(),t:'s',h,n:''}))});freeImg()}
+// místnost z fotek stěn
+const WN={t:'nahoře',r:'vpravo',b:'dole',l:'vlevo'};let DET=null;
+const openWall=()=>{const to=room&&S.rooms.has(room)?room:'';open({kind:'wall',step:'pick',to,name:'',w:'',d:'',hc:260,stena:'t',q:null,bx:[],sel:-1,busy:'',err:'',done:0})};
+const wallRoom=()=>S.rooms.get(D.to)||{w:num(D.w,400,100,2000),d:num(D.d,350,100,2000)};
+const wallW=()=>{const r=wallRoom();return D.stena==='t'||D.stena==='b'?r.w:r.d};
+function wallPhoto(){
+ D.step='rohy';D.err='';D.q=[[.08,.08],[.92,.08],[.92,.85],[.08,.85]];D.bx=[];D.sel=-1;
+ // hledat už teď, než člověk srovná rohy
+ const me=D;stav.cb=p=>{if(D!==me)return;D.busy=p<1?`Stahuji hledání skříní do zařízení… ${Math.round(p*100)} %`:'Hledám skříně…';const e=$('pb');if(e)e.textContent=D.busy};
+ DET=najdi(IMG).then(l=>({l}),()=>({l:[],err:true}));dialog()}
+function wallCalc(){
+ const W=wallW(),H=num(D.hc,260,180,500),px=([x,y])=>[x*IMG.width,y*IMG.height],k=kamera(D.q.map(px),W,H,IMG.width,IMG.height);if(!k)return null;
+ return D.bx.map(({b})=>skrin(k,[...px([b[0],b[1]]),...px([b[2],b[3]])],W,H))}
+const wallName=(c,m)=>c==='lednice'?'Lednice':c==='nocni'?'Noční stolek':c==='stul'?'Stůl':c==='stolek'?'Stolek':m.base>100?'Závěsná skříňka':m.h<115?'Komoda':'Skříň';
+function wallComps(b,m){
+ if(b.c==='lednice'||b.c==='stul'&&m.h<90)return[{id:uid(),t:b.c==='lednice'?'d':'s',h:Math.max(3,m.h),n:''}];
+ let l=edges(...b.b).filter(y=>y>.07&&y<.94);if(l.length>8)l=[];
+ return[0,...l,1].slice(1).map((y,i)=>Math.max(3,Math.round((y-[0,...l][i])*m.h))).map(h=>({id:uid(),t:h>45?'d':m.h>130&&l.length>2?'p':'s',h,n:''}))}
+function wallView(){
+ const er=errp(D.err),old=S.rooms.get(D.to),cl='<button type="button" data-a="close">Zrušit</button>',img=h=>`<div id="ph" class="wl ${D.step}" style="aspect-ratio:${IMG.width}/${IMG.height};max-width:calc(${D.step==='rohy'?46:42}vh*${IMG.width/IMG.height})"><img src="${url}" alt="Fotka stěny">${h}</div>`;
+ if(D.step==='next'){const cs=cabsOf(D.to);return `<h2>Stěna je v plánku</h2><div id="pv" style="aspect-ratio:${old.w}/${old.d}">${cs.map(c=>`<i style="z-index:${c.base>=100?2:1};left:${c.x/old.w*100}%;top:${c.y/old.d*100}%;width:${c.w/old.w*100}%;height:${c.d/old.d*100}%"></i>`).join('')}</div><p>Přidej další stěnu, u které něco stojí, nebo skonči a skříně doladíš na plánku.</p><div class="row"><button class="main">Další stěna</button><button type="button" data-a="wdone">Hotovo</button></div>`}
+ if(D.step==='pick')return `<h2>Skříně z fotky stěny</h2><p>Vyfoť stěnu zepředu a z co největší dálky, ideálně aby byly vidět její rohy, podlaha i strop. Dvířka a šuplíky nech zavřené. Každou stěnu vyfoť zvlášť.</p><label>Místnost<select id="d-to" data-k="to"><option value="">Nová místnost</option>${rooms().map(r=>`<option value="${esc(r.id)}"${r.id===D.to?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>${old?`<p class="soft sm">Rozměry z plánku: ${old.w} × ${old.d} cm. Když nesedí, nejdřív je oprav v Upravit místnost, jinak budou špatně i skříně.</p>`:`${fld('name','Název','text','required placeholder="Třeba ložnice"')}<div class="g3" style="grid-template-columns:1fr 1fr">${fld('w','Šířka (cm)','number','required placeholder="změř"')}${fld('d','Hloubka (cm)','number','required placeholder="změř"')}</div>`}<div class="g3" style="grid-template-columns:1fr 1fr"><label>Která stěna<select id="d-stena" data-k="stena">${Object.entries(WN).map(([k,t])=>`<option value="${k}"${k===D.stena?' selected':''}>${t}${k==='t'||k==='b'?' (šířka)':' (hloubka)'}</option>`).join('')}</select></label>${fld('hc','Výška stropu (cm)','number')}</div><label class="pick">Vyfotit nebo vybrat fotku stěny<input id="d-file" type="file" accept="image/*"></label>${er}<p class="soft sm">Fotka zůstane v zařízení a neukládá se. Napoprvé se stáhne asi 27 MB, ideálně na Wi-Fi.</p><div class="row">${cl}</div>`;
+ if(D.step==='rohy'){return `<h2>Srovnej rohy stěny</h2><p class="sm">Přetáhni čtyři body do rohů téhle stěny: dva ke stropu, dva k podlaze. Zakrytý roh odhadni, bod může být i mimo fotku.</p>${img(`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon id="wq" points="${D.q.map(c=>c[0]*100+','+c[1]*100).join(' ')}"/></svg>${D.q.map((c,i)=>`<b data-cn="${i}" tabindex="0" role="button" aria-label="Roh ${['vlevo nahoře','vpravo nahoře','vpravo dole','vlevo dole'][i]}" style="left:${c[0]*100}%;top:${c[1]*100}%"></b>`).join('')}`)}${D.wait?`<p class="sm" id="pb" role="status">${esc(D.busy||'Hledám skříně…')}</p>`:''}${er}<div class="row"><button class="main"${D.wait?' disabled':''}>Najít skříně</button>${cl}</div>`}
+ const M=wallCalc()||[];
+ return `<h2>${D.bx.length?'Nalezené skříně':'Vyznač skříně'}</h2><p class="sm">Klepnutím skříň vybereš, body v rozích upravíš její okraj. Rámeček má obepínat čelo skříně až k podlaze. Klepnutím vedle přidáš další.</p>${img(D.bx.map((x,i)=>`<span data-bx="${i}" class="${i===D.sel?'on':''}" style="left:${x.b[0]*100}%;top:${x.b[1]*100}%;width:${(x.b[2]-x.b[0])*100}%;height:${(x.b[3]-x.b[1])*100}%"><em>${i+1}</em></span>`).join('')+(D.bx[D.sel]?[0,1].map(i=>`<b data-hd="${i}" tabindex="0" role="button" aria-label="${i?'Pravý dolní':'Levý horní'} roh skříně" style="left:${D.bx[D.sel].b[i*2]*100}%;top:${D.bx[D.sel].b[i*2+1]*100}%"></b>`).join(''):''))}${D.bx.map((x,i)=>`<div class="wb"><span>${i+1}</span><input id="wn${i}" data-wn="${i}" value="${esc(x.name||(M[i]?wallName(x.c,M[i]):'Skříň'))}" aria-label="Název skříně ${i+1}"><button type="button" data-wx="${i}" aria-label="Odebrat skříň ${i+1}">×</button><small>${M[i]?`${M[i].w} × ${M[i].d} cm, vysoká ${M[i].h} cm${M[i].base>0?', '+M[i].base+' cm nad zemí':''}`:'rozměry nejdou spočítat'}</small></div>`).join('')}${er}<p class="soft sm">Rozměry jsou odhad. Šuplíky odhadnu podle hran a jdou pak upravit.</p><div class="row"><button class="main"${D.bx.length?'':' disabled'}>Uložit do plánku</button><button type="button" data-a="wback">Zpět na rohy</button></div>`}
+async function wallNext(){
+ if(D.step==='next'){D.step='pick';D.stena={t:'r',r:'b',b:'l',l:'t'}[D.stena];D.bx=[];freeImg();return dialog()}
+ if(D.step==='rohy'){
+  if(D.wait)return;if(!wallCalc()){D.err='Rohy jsou překřížené. Vrať je na svá místa.';return dialog()}
+  D.err='';if(D.bx.length){D.step='view';return dialog()}
+  const me=D;D.wait=true;dialog();const o=await DET;if(D!==me)return;D.wait=false;D.busy='';D.bx=o.l;D.step='view';D.sel=-1;
+  D.err=o.err?'Hledání skříní se nepodařilo spustit, napoprvé potřebuje internet. Vyznač je klepnutím do fotky.':o.l.length?'':'Žádnou skříň jsem nenašel. Klepni na ni ve fotce a uprav rámeček.';return dialog()}
+ if(D.step!=='view'||!D.bx.length)return;
+ const M=wallCalc(),st=D.stena,r0=wallRoom();if(!M)return;
+ let id=D.to;if(!S.rooms.has(id)){id=uid();put('rooms',{id,at:Date.now(),name:String(D.name).trim()||'Místnost',w:r0.w,d:r0.d,door:'n',pos:50});D.to=id}
+ const r=S.rooms.get(id),used=new Set(cabsOf(id).map(c=>c.name));let n=0;
+ const hit=(a,b)=>(a.base>=100)===(b.base>=100)&&a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.d&&a.y+a.d>b.y;
+ M.map((m,i)=>[m,D.bx[i]]).filter(x=>x[0]).sort((a,b)=>a[0].x-b[0].x).forEach(([m,b])=>{
+  const nm=String(b.name||wallName(b.c,m)).trim().slice(0,56)||'Skříň';let name=nm;for(let k=2;used.has(name);k++)name=nm+' '+k;used.add(name);
+  const o={id:uid(),room:id,name,...doPlanu(m,st,r),base:m.base,comps:wallComps(b,m)},ax=o.side?'y':'x',L=(o.side?r.d-o.d:r.w-o.w),h0=o[ax],bz=cabsOf(id);
+  // drobný překryv z nepřesnosti srovnat posunem podél stěny
+  if(bz.some(c=>hit(o,c))){let ok=false;for(let q=1;q<=60&&!ok;q++)for(const t of[h0+q,h0-q])if(t>=0&&t<=L){o[ax]=t;if(!bz.some(c=>hit(o,c))){ok=true;break}}if(!ok)o[ax]=h0}
+  put('cabs',o);n++;cab=o.id});
+ room=id;comp=null;hits=[];cur=-1;$('q').value='';$('msg').textContent='';view='plan';D.step='next';D.err='';freeImg();render();results();dialog();toast('Přidáno skříní: '+n+'.')}
 function remove(){
  if(!S[{room:'rooms',cab:'cabs',item:'items'}[D.kind]]?.has(D.id)){close();return toast('Tohle už smazalo jiné zařízení.')}
  const back=[],rm=(k,o)=>{back.push([k,o]);del(k,o.id)},id=D.id;
@@ -272,20 +323,35 @@ const p=e.target.closest('[data-p]')?.dataset.p,i=e.target.closest('[data-i]')?.
  else if(e.target.closest('[data-a=edcab]')){const c=S.cabs.get(cab);open({...JSON.parse(JSON.stringify(c)),kind:'cab'})}};
 $('front').onsubmit=e=>{e.preventDefault();const ns=$('add').value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);ns.forEach(name=>put('items',{id:uid(),name:name.slice(0,120),note:'',cab,comp}));$('add').value='';front();$('add').focus({preventScroll:true})};
 const G=$('dlg');G.addEventListener('close',()=>{D=null;stav.cb=null;freeImg()});
-G.addEventListener('change',e=>{if(e.target.id==='d-imp'&&e.target.files[0])importData(e.target.files[0]);if(e.target.id==='d-file'&&e.target.files[0])takePhoto(e.target.files[0])});
+G.addEventListener('change',e=>{if(e.target.id==='d-imp'&&e.target.files[0])importData(e.target.files[0]);if(e.target.id==='d-file'&&e.target.files[0]){if(D.kind==='wall'&&!S.rooms.has(D.to)&&!(String(D.name).trim()&&num(D.w,0,0,2000)>=100&&num(D.d,0,0,2000)>=100)){e.target.value='';D.err='Nejdřív vyplň název, šířku a hloubku místnosti (aspoň 100 cm).';return dialog()}takePhoto(e.target.files[0])}});
+const wallMove=(b,x,y)=>{
+ if(b.dataset.cn){const i=+b.dataset.cn;D.q[i]=[clamp(x,-.18,1.18),clamp(y,-.18,1.18)];$('wq').setAttribute('points',D.q.map(c=>c[0]*100+','+c[1]*100).join(' '));b.style.left=D.q[i][0]*100+'%';b.style.top=D.q[i][1]*100+'%'}
+ else{const o=D.bx[D.sel].b,i=+b.dataset.hd;if(i){o[2]=clamp(x,o[0]+.03,1);o[3]=clamp(y,o[1]+.03,1)}else{o[0]=clamp(x,0,o[2]-.03);o[1]=clamp(y,0,o[3]-.03)}
+  b.style.left=o[i*2]*100+'%';b.style.top=o[i*2+1]*100+'%';const z=G.querySelector(`[data-bx="${D.sel}"]`).style;z.left=o[0]*100+'%';z.top=o[1]*100+'%';z.width=(o[2]-o[0])*100+'%';z.height=(o[3]-o[1])*100+'%'}};
+G.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-cn],[data-hd]');if(!b||D?.kind!=='wall')return;e.preventDefault();b.setPointerCapture(e.pointerId);
+ const q=$('ph').getBoundingClientRect(),p=b.getBoundingClientRect(),dx=p.left+p.width/2-e.clientX,dy=p.top+p.height/2-e.clientY;
+ b.onpointermove=v=>wallMove(b,(v.clientX+dx-q.left)/q.width,(v.clientY+dy-q.top)/q.height);
+ b.onpointerup=b.onpointercancel=()=>{b.onpointermove=null;D.moved=Date.now();if(D.step==='view')dialog()}});
+G.addEventListener('keydown',e=>{const b=e.target.closest?.('[data-cn],[data-hd]'),d={ArrowUp:[0,-.005],ArrowDown:[0,.005],ArrowLeft:[-.005,0],ArrowRight:[.005,0]}[e.key];if(!b||!d||D?.kind!=='wall')return;e.preventDefault();
+ const c=b.dataset.cn?D.q[b.dataset.cn]:D.bx[D.sel].b.slice(b.dataset.hd*2,b.dataset.hd*2+2);wallMove(b,c[0]+d[0],c[1]+d[1])});
 G.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ln]');if(!b)return;e.preventDefault();const i=+b.dataset.ln,q=$('ph').getBoundingClientRect();b.setPointerCapture(e.pointerId);
  const lo=i?D.lines[i-1]+.02:0,hi=i<D.lines.length-1?D.lines[i+1]-.02:1;
  b.onpointermove=v=>{D.lines[i]=clamp((v.clientY-q.top)/q.height,lo,hi);b.style.top=D.lines[i]*100+'%'};
  b.onpointerup=b.onpointercancel=()=>{b.onpointermove=null;D.sel=i;D.moved=Date.now();dialog()}});
 G.addEventListener('keydown',e=>{const i=e.target.dataset?.ln,d={ArrowUp:-.005,ArrowDown:.005}[e.key];if(i===undefined||!d)return;e.preventDefault();D.lines[i]=clamp(D.lines[i]+d,i>0?D.lines[i-1]+.02:0,D.lines[+i+1]!==undefined?D.lines[+i+1]-.02:1);D.sel=+i;dialog();G.querySelector(`[data-ln="${i}"]`)?.focus()});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-ph]')?.dataset.ph;if(m)openPhoto(m)});G.onsubmit=e=>{e.preventDefault();saveDialog()};
-G.oninput=e=>{const t=e.target,k=t.dataset.k;if(!D)return;if(t.id==='d-pre'){const p=PRE[t.value];Object.assign(D,{pre:t.value,name:t.value.split(',')[0],w:p[0],d:p[1],base:p[2],comps:mk(p[3])});dialog();return}if(!k)return;if(t.dataset.ci)D.comps[t.dataset.ci][k]=t.value;else D[k]=t.value;if(k==='h'&&D.kind==='photo'){const g=gaps();$('gp').textContent=g.length?'Přihrádky shora: '+g.join(', ')+' cm':''}};
+G.oninput=e=>{const t=e.target,k=t.dataset.k;if(!D)return;if(t.id==='d-pre'){const p=PRE[t.value];Object.assign(D,{pre:t.value,name:t.value.split(',')[0],w:p[0],d:p[1],base:p[2],comps:mk(p[3])});dialog();return}if(t.dataset.wn){D.bx[t.dataset.wn].name=t.value;return}if(!k)return;if(k==='to'&&D.kind==='wall'){D.to=t.value;return dialog()}if(t.dataset.ci)D.comps[t.dataset.ci][k]=t.value;else D[k]=t.value;if(k==='h'&&D.kind==='photo'){const g=gaps();$('gp').textContent=g.length?'Přihrádky shora: '+g.join(', ')+' cm':''}};
 G.onclick=e=>{
  const pic=e.target.closest('#ph');
  if(pic&&D?.kind==='photo'){const q=pic.getBoundingClientRect(),x=(e.clientX-q.left)/q.width,y=(e.clientY-q.top)/q.height;
   if(D.mode==='items'){D.pt=[x,y];look(()=>bod(IMG,x,y))}
   else if(!e.target.closest('[data-ln]')&&Date.now()-(D.moved||0)>300&&D.lines.length<21&&D.lines.every(l=>Math.abs(l-y)>.02)){D.lines=[...D.lines,y].sort((a,b)=>a-b);D.sel=D.lines.indexOf(y);dialog()}return}
- const b=e.target.closest('button');if(!b)return;if(b.dataset.nm){const i=D.list.indexOf(b.dataset.nm);i<0?addName(b.dataset.nm):D.list.splice(i,1);return dialog()}if(b.dataset.dl){D.list.splice(b.dataset.dl,1);return dialog()}const a=b.dataset.a;if(a==='close')close();else if(a==='own'){addName($('d-own').value);dialog()}else if(a==='dline'){D.lines.splice(D.sel,1);D.sel=-1;dialog()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
+ if(pic&&D?.kind==='wall'){if(D.step!=='view'||Date.now()-(D.moved||0)<300||e.target.closest('[data-hd]'))return;
+  const q=pic.getBoundingClientRect(),x=(e.clientX-q.left)/q.width,y=(e.clientY-q.top)/q.height,area=o=>(o.b[2]-o.b[0])*(o.b[3]-o.b[1]);
+  // z překrytých rámečků vybrat nejmenší
+  const i=D.bx.map((o,i)=>[o,i]).filter(([o])=>x>=o.b[0]&&x<=o.b[2]&&y>=o.b[1]&&y<=o.b[3]).sort((a,b)=>area(a[0])-area(b[0]))[0]?.[1];
+  if(i!==undefined)D.sel=i;else if(D.bx.length<20){D.bx.push({b:[clamp(x-.1,0,.8),clamp(y-.12,0,.76),clamp(x+.1,.2,1),clamp(y+.12,.24,1)],c:'skrin'});D.sel=D.bx.length-1}D.err='';return dialog()}
+ const b=e.target.closest('button');if(!b)return;if(b.dataset.wx){D.bx.splice(b.dataset.wx,1);D.sel=-1;return dialog()}if(b.dataset.nm){const i=D.list.indexOf(b.dataset.nm);i<0?addName(b.dataset.nm):D.list.splice(i,1);return dialog()}if(b.dataset.dl){D.list.splice(b.dataset.dl,1);return dialog()}const a=b.dataset.a;if(a==='close')close();else if(a==='wback'){D.step='rohy';dialog()}else if(a==='wdone'){close();go('plan');moving=true;render();toast('Zkontroluj plánek a skříně případně posuň.')}else if(a==='own'){addName($('d-own').value);dialog()}else if(a==='dline'){D.lines.splice(D.sel,1);D.sel=-1;dialog()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
 let lw=0;const ro=new ResizeObserver(()=>{if(innerWidth!==lw){lw=innerWidth;if(room){plan();const c=S.cabs.get(cab);if(c&&$('el'))elev(c)}}});ro.observe(document.body);
 
 // jiná karta prohlížeče něco změnila

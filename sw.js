@@ -1,6 +1,6 @@
 // Nejdřív síť (aby se nová verze projevila hned), bez ní uložená kopie.
-const PRE='kde-to-je-',CACHE=PRE+'v3',MODEL=PRE+'model-1';
-const FILES=['./','css/style.css','js/app.js','js/store.js','js/sync.js','js/search.js','js/tipy.js','js/slovnik.js','js/hrany.js','js/rozpoznani.js','js/worker.js','fonts/figtree-latin.woff2','fonts/figtree-latin-ext.woff2','manifest.webmanifest','icons/icon-192.png'];
+const PRE='kde-to-je-',CACHE=PRE+'v4',MODEL=PRE+'model-1';
+const FILES=['./','css/style.css','js/app.js','js/store.js','js/sync.js','js/search.js','js/tipy.js','js/slovnik.js','js/hrany.js','js/stena.js','js/rozpoznani.js','js/worker.js','fonts/figtree-latin.woff2','fonts/figtree-latin-ext.woff2','manifest.webmanifest','icons/icon-192.png'];
 addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>skipWaiting())));
 // mazat jen vlastní staré kopie, adresu sdílejí i jiné projekty
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith(PRE)&&n!==CACHE&&n!==MODEL).map(n=>caches.delete(n)))).then(()=>clients.claim())));
