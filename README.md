@@ -16,6 +16,13 @@ Každý další push do `main` se nasadí sám.
 
 Místnosti, skříně a věci se ukládají jen v prohlížeči daného zařízení, do repozitáře se nedostanou. Mezi telefonem a počítačem se samy nesynchronizují.
 
+## AI
+
+Čtení fotek a tipy, kde věc může být, volají AI přímo z prohlížeče tvým vlastním klíčem. V aplikaci otevři **Nastavení**, vyber Google Gemini nebo Claude a vlož klíč API. Bez klíče funguje všechno ostatní.
+
+- Klíč se ukládá jen do prohlížeče. **Nikdy ho nedávej do repozitáře.**
+- Všechny tvoje projekty na `mazaj75.github.io` sdílejí jedno úložiště prohlížeče, takže kód z kteréhokoli z nich může klíč přečíst. Používej zvláštní klíč s nízkým limitem útraty.
+
 ## Vývoj
 
 ```
