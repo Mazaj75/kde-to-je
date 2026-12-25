@@ -14,14 +14,23 @@ Každý další push do `main` se nasadí sám.
 
 ## Kde jsou data
 
-Místnosti, skříně a věci se ukládají jen v prohlížeči daného zařízení, do repozitáře se nedostanou. Mezi telefonem a počítačem se samy nesynchronizují, přeneseš je přes **Nastavení → Uložit zálohu / Nahrát zálohu**. Zálohuj pravidelně: vymazání dat prohlížeče smaže i aplikaci.
+Místnosti, skříně a věci se ukládají v prohlížeči zařízení. Do repozitáře s kódem se nedostanou. Zálohu do souboru uděláš v **Nastavení**.
+
+## Synchronizace
+
+Data se slaďují přes soubor `data.json` v samostatném **soukromém** repozitáři `kde-to-je-data`.
+
+1. V aplikaci otevři **Nastavení → Synchronizace zařízení** a odkazem vytvoř token (fine-grained). Povol mu jen repozitář `kde-to-je-data` a oprávnění **Contents: Read and write**.
+2. Token vlož do aplikace. Totéž zopakuj na každém zařízení, nejlépe s vlastním tokenem.
+
+Aplikace synchronizuje při otevření, dvě sekundy po změně a jinak každou minutu. Bez internetu funguje dál a změny doplní později. Když stejný záznam změní dvě zařízení, platí novější změna. Každá synchronizace je commit, takže se dá vrátit ke starší verzi, ale v historii zůstávají i smazané věci. Repozitář `kde-to-je-data` proto nikdy nepřepínej na veřejný.
 
 ## AI
 
 Čtení fotek a tipy, kde věc může být, volají AI přímo z prohlížeče tvým vlastním klíčem. V aplikaci otevři **Nastavení**, vyber Google Gemini nebo Claude a vlož klíč API. Bez klíče funguje všechno ostatní.
 
 - Klíč se ukládá jen do prohlížeče. **Nikdy ho nedávej do repozitáře.**
-- Všechny tvoje projekty na `mazaj75.github.io` sdílejí jedno úložiště prohlížeče, takže kód z kteréhokoli z nich může klíč přečíst. Používej zvláštní klíč s nízkým limitem útraty.
+- Všechny tvoje projekty na `mazaj75.github.io` sdílejí jedno úložiště prohlížeče, takže kód z kteréhokoli z nich může klíč i token přečíst. Používej zvláštní klíč s nízkým limitem útraty.
 
 ## Na telefonu
 

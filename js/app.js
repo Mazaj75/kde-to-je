@@ -1,4 +1,5 @@
-import{load,save,clean,plain,KEY}from'./store.js';
+import{load,save,clean,plain,stamp,KEY}from'./store.js';
+import{getSync,setSync,client,SMSG,DEFREPO}from'./sync.js';
 import{norm,STOP,words,best}from'./search.js';
 import{PROVIDERS,MSG,getAI,setAI,hasAI,askJSON}from'./ai.js';
 
@@ -26,8 +27,8 @@ function sheet(on){B.classList.toggle('sheet',!!on&&mob());render();if(on)$('fro
 function all(){const l=[...S.items.values()].sort(by);$('all').innerHTML=`<h2>${vec(l.length)} v seznamu</h2>`+l.slice(0,200).map(x=>{const c=S.cabs.get(x.cab),i=c?c.comps.findIndex(p=>p.id===x.comp):-1;return i<0?'':`<button data-i="${esc(x.id)}">${esc(x.name)}<small>${esc(c.name)}, ${esc(label(c,i))}</small></button>`}).join('')+(l.length>200?'<p class="soft">Další najdeš hledáním.</p>':'')}
 function toast(t,undo){const e=$('toast');e.textContent=t;if(undo){const b=document.createElement('button');b.textContent='Vrátit';b.onclick=()=>{undo();e.hidden=true};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,undo?8000:4000)}
 function commit(){if(!save(S))toast('Uložení se nepovedlo, úložiště prohlížeče je plné nebo zakázané.')}
-function put(k,o){S[k].set(o.id,o);commit()}
-function del(k,id){S[k].delete(id);commit()}
+const put=(k,o)=>{S[k].set(o.id,{...o,u:stamp()});S.dels.delete(k+'/'+o.id);commit();changed()};
+const del=(k,id)=>{S[k].delete(id);S.dels.set(k+'/'+id,stamp());commit();changed()};
 function render(){
  cls();
  if(!S.rooms.has(room))room=rooms()[0]?.id||null;
@@ -124,22 +125,28 @@ const newRoom=()=>open({kind:'room',name:'',w:400,d:350,door:'b',pos:50});
 const newCab=()=>{const k=Object.keys(PRE)[0],p=PRE[k];open({kind:'cab',pre:k,name:'Komoda',w:p[0],d:p[1],base:p[2],comps:mk(p[3])})};
 function fit(c,r){c.x=clamp(c.x,0,Math.max(0,r.w-c.w));c.y=clamp(c.y,0,Math.max(0,r.d-c.d))}
 function place(c,r){for(let y=0;y<=r.d-c.d;y+=10)for(let x=0;x<=r.w-c.w;x+=10)if(!cabsOf(r.id).some(o=>x<o.x+o.w&&x+c.w>o.x&&y<o.y+o.d&&y+c.d>o.y)){c.x=x;c.y=y;return}c.x=c.y=0}
-function saveDialog(){
+function saveDialog(way){
  if(D.kind==='photo')return photoNext();
- if(D.kind==='set')return saveSet();
+ if(D.kind==='set')return way==='sync'?saveSync():saveSet();
  if(D.kind==='imp')return applyImport(false);
  const name=String(D.name).trim();if(!name)return;
  if(D.kind==='room'){const o={...(S.rooms.get(D.id)||{id:uid(),at:Date.now()}),name,w:num(D.w,400,100,2000),d:num(D.d,350,100,2000),door:D.door,pos:num(D.pos,50,0,100)};put('rooms',o);for(const c of cabsOf(o.id)){const n={...c};fit(n,o);if(n.x!==c.x||n.y!==c.y)put('cabs',n)}room=o.id}
  if(D.kind==='cab'){const r=S.rooms.get(room),old=S.cabs.get(D.id),o={...(old||{id:uid(),room}),name,w:num(D.w,80,10,r.w),d:num(D.d,40,10,r.d),side:!!D.side,base:num(D.base,0,0,300),comps:D.comps.map(p=>({id:p.id,t:p.t,n:String(p.n).trim(),h:num(p.h,20,3,300)}))};
   if(old){fit(o,r);const ids=o.comps.map(p=>p.id),lost=itemsOf(o.id).filter(i=>!ids.includes(i.comp));for(const i of lost){const at=old.comps.findIndex(p=>p.id===i.comp);put('items',{...i,comp:ids[clamp(at,0,ids.length-1)]})}if(lost.length)toast(vec(lost.length)+' z odebrané přihrádky jsem přesunul do sousední.')}else place(o,r);
   put('cabs',o);cab=o.id;if(!old){comp=o.comps[0].id;moving=true;view='plan';B.classList.remove('sheet');toast('Teď skříň přetáhni na její místo.')}}
- if(D.kind==='item'){const[c,p]=D.loc.split('|');put('items',{...S.items.get(D.id),name,note:String(D.note).trim(),cab:c,comp:p});cab=c;comp=p;room=S.cabs.get(c).room}
+ if(D.kind==='item'){const[c,p]=D.loc.split('|');if(!S.cabs.has(c)){close();return toast('Tahle skříň už neexistuje.')}put('items',{...S.items.get(D.id),id:D.id,name,note:String(D.note).trim(),cab:c,comp:p});cab=c;comp=p;room=S.cabs.get(c).room}
  const nr=D.kind==='room'&&!D.id;close();if(nr)go('plan');render();results()}
 // nastavení
-const openSet=(why='')=>{const c=getAI();open({kind:'set',...c,why,err:''})};
+const openSet=(why='')=>{const c=getAI();open({kind:'set',...c,why,err:'',srepo:(location.hostname.match(/^([\w-]+)\.github\.io$/)?.[1]||'')+(location.hostname.endsWith('.github.io')?'/'+DEFREPO:''),stok:'',serr:''})};
+const TOKURL='https://github.com/settings/personal-access-tokens/new?name=Kde+to+je&description=Synchronizace+aplikace+Kde+to+je&expires_in=366&contents=write';
+const errp=t=>t?`<p role="alert" style="color:var(--hit)">${esc(t)}</p>`:'';
 function setView(){
- const P=PROVIDERS[D.p];
- return `<h2>Nastavení</h2>${D.why?`<p>${esc(D.why)}</p>`:''}<section class="sec"><h3>AI pro fotky a tipy</h3><label>Služba<select id="d-p" data-k="p">${Object.entries(PROVIDERS).map(([k,x])=>`<option value="${k}"${k===D.p?' selected':''}>${x.name}</option>`).join('')}</select></label><p class="soft sm">${P.info} <a href="${P.url}" target="_blank" rel="noopener">Získat klíč</a></p><label>Klíč API<input id="d-key" data-k="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${P.hint}" value="${esc(D.key)}"></label><label>Model<input id="d-model" data-k="model" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(D.model)}"></label><p class="soft sm">Klíč zůstane jen v tomhle prohlížeči a posílá se pouze zvolené službě.</p>${D.err?`<p role="alert" style="color:var(--hit)">${esc(D.err)}</p>`:''}</section><section class="sec" style="border-top:1px solid var(--line);padding-top:14px">${matchMedia('(display-mode: standalone)').matches?'':'<h3>Aplikace na ploše</h3><p class="soft sm">iPhone: v Safari Sdílet a Přidat na plochu. Android: v Chromu nabídka ⋮ a Přidat na plochu. Safari jinak může data stránky, kterou týden neotevřeš, smazat. Aplikace na ploše iPhonu má vlastní data, proto ji přidej ještě před zapisováním.</p>'}<h3>Záloha a přenos</h3><p class="soft sm">Data jsou jen v tomhle zařízení. Zálohu si ulož mimo něj, nebo ji nahraj do aplikace na jiném zařízení.</p><p class="sm">${lastBackup()}</p><div class="row"><button type="button" data-a="export"${S.rooms.size?'':' disabled'}>Uložit zálohu</button><label class="filebtn">Nahrát zálohu<input id="d-imp" type="file" accept=".json,application/json"></label></div></section><div class="row"><button class="main"${D.busy?' disabled':''}>${D.busy?'Ověřuji…':'Uložit klíč'}</button><button type="button" data-a="close">Zavřít</button>${hasAI()?'<button type="button" class="bad" data-a="nokey" style="margin-left:auto">Odebrat klíč</button>':''}</div>`}
+ const P=PROVIDERS[D.p],c=getSync();
+ const sy=`<section class="sec"><h3>Synchronizace zařízení</h3>${c?`<p>Data se ukládají do <b>${esc(c.repo)}</b>.</p><p class="sm" id="sst">${esc(syncText())}</p><div class="row"><button type="button" data-a="syncnow">Synchronizovat teď</button><button type="button" class="bad" data-a="syncoff">Vypnout</button></div>`:`<p class="soft sm">Data se uloží do tvého soukromého repozitáře na GitHubu. Na každém zařízení vlož token, který smí jen do něj.</p><ol class="sm"><li><a href="${TOKURL}" target="_blank" rel="noopener">Otevři vytvoření tokenu</a>.</li><li>V Repository access zvol Only select repositories a vyber <b>${DEFREPO}</b>.</li><li>Zkontroluj oprávnění Contents: Read and write, potvrď a token zkopíruj sem.</li></ol><label>Repozitář<input id="d-srepo" data-k="srepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="jméno/${DEFREPO}" value="${esc(D.srepo)}"></label><label>Token<input id="d-stok" data-k="stok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(D.stok)}"></label>${errp(D.serr)}<div class="row"><button class="main" data-s="sync"${D.sbusy?' disabled':''}>${D.sbusy?'Připojuji…':'Zapnout synchronizaci'}</button></div>`}</section>`;
+ const ai=`<section class="sec"><h3>AI pro fotky a tipy</h3><label>Služba<select id="d-p" data-k="p">${Object.entries(PROVIDERS).map(([k,x])=>`<option value="${k}"${k===D.p?' selected':''}>${x.name}</option>`).join('')}</select></label><p class="soft sm">${P.info} <a href="${P.url}" target="_blank" rel="noopener">Získat klíč</a></p><label>Klíč API<input id="d-key" data-k="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${P.hint}" value="${esc(D.key)}"></label><label>Model<input id="d-model" data-k="model" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(D.model)}"></label><p class="soft sm">Klíč zůstane jen v tomhle prohlížeči a posílá se pouze zvolené službě. Synchronizace ho nepřenáší.</p>${errp(D.err)}<div class="row"><button class="main" data-s="ai"${D.busy?' disabled':''}>${D.busy?'Ověřuji…':'Uložit klíč'}</button>${hasAI()?'<button type="button" class="bad" data-a="nokey">Odebrat klíč</button>':''}</div></section>`;
+ const bk=`<section class="sec"><h3>Záloha</h3><p class="soft sm">Zálohu ulož mimo tohle zařízení. Hodí se i při zapnuté synchronizaci.</p><p class="sm">${lastBackup()}</p><div class="row"><button type="button" data-a="export"${S.rooms.size?'':' disabled'}>Uložit zálohu</button><label class="filebtn">Nahrát zálohu<input id="d-imp" type="file" accept=".json,application/json"></label></div></section>`;
+ const home=matchMedia('(display-mode: standalone)').matches?'':'<section class="sec"><h3>Aplikace na ploše</h3><p class="soft sm">iPhone: v Safari Sdílet a Přidat na plochu. Android: v Chromu nabídka ⋮ a Přidat na plochu. Safari jinak může data stránky, kterou týden neotevřeš, smazat. Aplikace na ploše iPhonu má vlastní data, synchronizaci proto zapni přímo v ní.</p></section>';
+ return `<h2>Nastavení</h2>${D.why?`<p>${esc(D.why)}</p>`+ai+sy:sy+ai}${bk}${home}<div class="row"><button type="button" data-a="close">Zavřít</button></div>`}
 const BK='kde-to-je:zaloha';
 const lastBackup=()=>{let t=0;try{t=+localStorage.getItem(BK)}catch{}return t?'Poslední záloha: '+new Date(t).toLocaleDateString('cs'):'Zálohu zatím nemáš.'};
 async function exportData(){
@@ -154,8 +161,34 @@ async function importData(f){
  if(D?.kind!=='set')return;open({kind:'imp',data:plain(N)})}
 function impView(){const n=D.data;return `<h2>Nahrát zálohu</h2><p>V záloze: místnosti ${n.rooms.length}, skříně ${n.cabs.length}, věci ${n.items.length}.</p>${S.rooms.size?`<p>Tady teď máš: místnosti ${S.rooms.size}, skříně ${S.cabs.size}, věci ${S.items.size}. <b>Nahrazení je smaže.</b> Sloučení přidá, co chybí, a stejné záznamy přepíše verzí ze zálohy.</p>`:''}<div class="row"><button class="main">${S.rooms.size?'Sloučit':'Nahrát'}</button>${S.rooms.size?'<button type="button" class="bad" data-a="replace">Nahradit vše</button>':''}<button type="button" data-a="close">Zrušit</button></div>`}
 function applyImport(all){
- const back=plain(S),i=D.data,set=o=>{Object.assign(S,clean(o));hits=[];cur=-1;$('q').value='';$('msg').textContent='';$('ai').hidden=true;moving=false;commit();render();results()};
- set(all?i:{rooms:[...back.rooms,...i.rooms],cabs:[...back.cabs,...i.cabs],items:[...back.items,...i.items]});close();toast('Záloha je nahraná.',()=>set(back))}
+ const back=plain(S),put1=(o,rep)=>{
+  const N=clean({...o,dels:{}});
+  for(const k of['items','cabs','rooms']){if(rep)for(const id of S[k].keys())if(!N[k].has(id)){S[k].delete(id);S.dels.set(k+'/'+id,stamp())}}
+  for(const k of['rooms','cabs','items'])for(const[id,x]of N[k]){S[k].set(id,{...x,u:stamp()});S.dels.delete(k+'/'+id)}
+  Object.assign(S,clean(plain(S)));hits=[];cur=-1;$('q').value='';$('msg').textContent='';$('ai').hidden=true;moving=false;commit();changed();render();results()};
+ put1(D.data,all);close();toast('Záloha je nahraná.',()=>put1(back,true))}
+// synchronizace
+let cl=null,sst={},running=false,again=false,timer=0,drag=false;
+const mark=()=>{B.classList.toggle('syncerr',!!sst.err&&sst.err!=='net');const e=$('sst');if(e)e.textContent=syncText()};
+const syncText=()=>running?'Synchronizuji…':sst.err?SMSG[sst.err]||SMSG.other:sst.at?'Naposledy '+new Date(sst.at).toLocaleTimeString('cs',{hour:'numeric',minute:'2-digit'})+'.':'Čekám na první synchronizaci.';
+function changed(){if(cl){clearTimeout(timer);timer=setTimeout(syncNow,2000)}}
+// data z jiného zařízení nebo jiné karty: překreslit a neztratit rozdělanou práci
+function refresh(){
+ hits=hits.filter(h=>S.cabs.get(h.cab)?.comps.some(p=>p.id===h.comp)&&(!h.item||S.items.has(h.item)));cur=Math.min(cur,hits.length-1);
+ const x=$('res').scrollLeft;render();results();$('res').scrollLeft=x}
+async function syncNow(){
+ if(!cl)return;clearTimeout(timer);if(running||drag){again=true;if(!running)timer=setTimeout(syncNow,1000);return}
+ const me=cl;running=true;again=false;mark();
+ try{await me.run(()=>S,M=>{if(cl!==me)return;if(drag)throw{code:'drag'};Object.assign(S,M);commit();refresh()});sst={at:Date.now()}}
+ catch(e){if(e?.code==='drag')again=true;else{const was=sst.err;sst={at:sst.at,err:e?.code||'other'};if(sst.err!==was&&['token','access','public','bad','big'].includes(sst.err))toast(SMSG[sst.err])}}
+ running=false;if(cl!==me)sst={};mark();if(cl&&(again||sst.err==='conflict'))timer=setTimeout(syncNow,again?1500:15000)}
+function startSync(){const c=getSync();cl=c&&client(c);if(cl)syncNow()}
+async function saveSync(){
+ const me=D,cfg={repo:D.srepo.trim().replace(/^https:\/\/github\.com\//,'').replace(/(\.git)?\/?$/,''),token:D.stok.trim()};if(D.sbusy)return;
+ if(!cfg.token){D.serr='Vlož token.';return dialog()}
+ D.sbusy=true;D.serr='';dialog();
+ try{await client(cfg).check();if(!setSync(cfg))throw{code:'other'};startSync();if(D===me){D.sbusy=false;D.stok='';dialog()}toast('Synchronizace je zapnutá.')}
+ catch(e){if(D!==me)return;D.sbusy=false;D.serr=e?.code==='net'?'GitHub není dostupný. Zkontroluj internet.':SMSG[e?.code]||SMSG.other;dialog()}}
 async function saveSet(){
  const me=D,cfg={p:D.p,key:D.key.trim(),model:D.model.trim()||PROVIDERS[D.p].model};if(D.busy)return;
  if(!cfg.key){D.err='Vlož klíč API.';return dialog()}
@@ -217,6 +250,7 @@ Odpověz jen JSON: {"nazev":"typ místnosti","sirka":400,"hloubka":350,"dvere":"
   D.err=x==='cancelled'?'':x==='none'?(R?'Na fotkách jsem nenašel žádnou skříň. Zkus záběr z větší dálky.':'Na fotce jsem nic nepoznal. Zkus ji vyfotit zblízka a s víc světlem.'):MSG[x]||MSG.other}
  dialog()}
 function remove(){
+ if(!S[{room:'rooms',cab:'cabs',item:'items'}[D.kind]]?.has(D.id)){close();return toast('Tohle už smazalo jiné zařízení.')}
  const back=[],rm=(k,o)=>{back.push([k,o]);del(k,o.id)},id=D.id;
  if(D.kind==='room'&&!D.sure){D.sure=true;dialog();return}
  const dropCab=c=>{itemsOf(c.id).forEach(i=>rm('items',i));rm('cabs',c)};
@@ -254,9 +288,9 @@ $('chips').onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(c)pick
 const near=e=>{const t=e.target.closest('[data-c]');if(t)return t;let m=22,o=null;for(const b of $('plan').querySelectorAll('.c')){const q=b.getBoundingClientRect(),d=Math.hypot(Math.max(q.left-e.clientX,0,e.clientX-q.right),Math.max(q.top-e.clientY,0,e.clientY-q.bottom));if(d<m){m=d;o=b}}return o};
 $('plan').onclick=e=>{const c=near(e)?.dataset.c;if(c&&!moving)pick(c,true)};
 $('plan').onpointerdown=e=>{if(!moving)return;const b=near(e);if(!b)return;e.preventDefault();
- const r=S.rooms.get(room),o=S.cabs.get(b.dataset.c),c={...o},sc=$('plan').clientWidth/r.w,x0=e.clientX,y0=e.clientY;b.setPointerCapture(e.pointerId);
+ const r=S.rooms.get(room),o=S.cabs.get(b.dataset.c),c={...o},sc=$('plan').clientWidth/r.w,x0=e.clientX,y0=e.clientY;drag=true;b.setPointerCapture(e.pointerId);
  const mv=v=>{c.x=Math.round((o.x+(v.clientX-x0)/sc)/5)*5;c.y=Math.round((o.y+(v.clientY-y0)/sc)/5)*5;fit(c,r);b.style.left=c.x/r.w*100+'%';b.style.top=c.y/r.d*100+'%'};
- b.onpointermove=mv;b.onpointerup=b.onpointercancel=()=>{b.onpointermove=b.onpointerup=b.onpointercancel=null;if(c.x!==o.x||c.y!==o.y)put('cabs',{...(S.cabs.get(o.id)||o),x:c.x,y:c.y});cab=o.id;comp=null;render();$('plan').querySelector('.sel')?.focus({preventScroll:true})}};
+ b.onpointermove=mv;b.onpointerup=b.onpointercancel=()=>{b.onpointermove=b.onpointerup=b.onpointercancel=null;drag=false;if(c.x!==o.x||c.y!==o.y)put('cabs',{...(S.cabs.get(o.id)||o),x:c.x,y:c.y});cab=o.id;comp=null;render();$('plan').querySelector('.sel')?.focus({preventScroll:true})}};
 $('plan').onkeydown=e=>{const d={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,-5],ArrowDown:[0,5]}[e.key],id=e.target.dataset?.c;if(!moving||!d||!id)return;e.preventDefault();const c={...S.cabs.get(id)};c.x+=d[0];c.y+=d[1];fit(c,S.rooms.get(room));put('cabs',c);cab=id;render();$('plan').querySelector('.sel')?.focus()};
 let y0=null;$('front').addEventListener('pointerdown',e=>{y0=mob()&&B.classList.contains('sheet')&&e.target.closest('#fh')&&!e.target.closest('button')?e.clientY:null});
 addEventListener('pointerup',e=>{if(y0!==null&&e.clientY-y0>50)sheet(false);y0=null});
@@ -267,14 +301,17 @@ const p=e.target.closest('[data-p]')?.dataset.p,i=e.target.closest('[data-i]')?.
 $('front').onsubmit=e=>{e.preventDefault();const ns=$('add').value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);ns.forEach(name=>put('items',{id:uid(),name:name.slice(0,120),note:'',cab,comp}));$('add').value='';front();$('add').focus({preventScroll:true})};
 const G=$('dlg');G.addEventListener('close',()=>{D=null;ctl?.abort();ctl=null;PH.forEach(p=>URL.revokeObjectURL(p.url));PH=[]});
 G.addEventListener('change',e=>{if(e.target.id==='d-imp'&&e.target.files[0])importData(e.target.files[0]);if(e.target.id==='d-file')addPhotos([...e.target.files])});
-document.addEventListener('click',e=>{const m=e.target.closest('[data-ph]')?.dataset.ph;if(m)openPhoto(m)});G.onsubmit=e=>{e.preventDefault();saveDialog()};
+document.addEventListener('click',e=>{const m=e.target.closest('[data-ph]')?.dataset.ph;if(m)openPhoto(m)});G.onsubmit=e=>{e.preventDefault();{const f=document.activeElement?.id;saveDialog(/^d-s/.test(f)?'sync':/^d-(key|model|p)$/.test(f)?'ai':e.submitter?.dataset.s)}};
 G.oninput=e=>{const t=e.target,k=t.dataset.k;if(!D)return;if(t.dataset.pi){D.list[t.dataset.pi][k]=t.type==='checkbox'?t.checked:t.value;if(D.mode==='room'&&k==='on')dialog();return}if(t.id==='d-pre'){const p=PRE[t.value];Object.assign(D,{pre:t.value,name:t.value.split(',')[0],w:p[0],d:p[1],base:p[2],comps:mk(p[3])});dialog();return}if(t.id==='d-p'){Object.assign(D,{p:t.value,key:getAI().p===t.value?getAI().key:'',model:getAI().p===t.value?getAI().model:PROVIDERS[t.value].model,err:''});dialog();return}if(!k)return;if(t.dataset.ci)D.comps[t.dataset.ci][k]=t.value;else D[k]=t.value};
-G.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;if(a==='close')close();else if(b.dataset.rp){URL.revokeObjectURL(PH[b.dataset.rp].url);PH.splice(b.dataset.rp,1);dialog()}else if(a==='stop'){ctl?.abort()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='nokey'){setAI(null);close();toast('Klíč je odebraný.')}else if(a==='back'){D.step='pick';dialog()}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
+G.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;if(a==='close')close();else if(b.dataset.rp){URL.revokeObjectURL(PH[b.dataset.rp].url);PH.splice(b.dataset.rp,1);dialog()}else if(a==='stop'){ctl?.abort()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='nokey'){setAI(null);close();toast('Klíč je odebraný.')}else if(a==='back'){D.step='pick';dialog()}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
 let lw=0;const ro=new ResizeObserver(()=>{if(innerWidth!==lw){lw=innerWidth;if(room){plan();const c=S.cabs.get(cab);if(c&&$('el'))elev(c)}}});ro.observe(document.body);
 
 // jiná karta prohlížeče něco změnila
-addEventListener('storage',e=>{if(e.key===KEY||e.key===null){Object.assign(S,load());hits=hits.filter(h=>S.cabs.has(h.cab)&&(!h.item||S.items.has(h.item)));cur=Math.min(cur,hits.length-1);render();results()}});
+addEventListener('storage',e=>{if(e.key===KEY||e.key===null){Object.assign(S,load());refresh()}});
+document.addEventListener('visibilitychange',()=>syncNow());addEventListener('online',()=>syncNow());
+setInterval(()=>{if(!document.hidden)syncNow()},60000);
 render();
+startSync();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 // požádat prohlížeč, ať data sám nemaže
 if(S.rooms.size)navigator.storage?.persist?.().catch(()=>{});
