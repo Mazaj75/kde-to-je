@@ -23,6 +23,10 @@ Místnosti, skříně a věci se ukládají jen v prohlížeči daného zaříze
 - Klíč se ukládá jen do prohlížeče. **Nikdy ho nedávej do repozitáře.**
 - Všechny tvoje projekty na `mazaj75.github.io` sdílejí jedno úložiště prohlížeče, takže kód z kteréhokoli z nich může klíč přečíst. Používej zvláštní klíč s nízkým limitem útraty.
 
+## Na telefonu
+
+Otevři stránku a přidej ji na plochu (iPhone: Safari → Sdílet → Přidat na plochu, Android: Chrome → ⋮ → Přidat na plochu). Pak se spouští jako aplikace a funguje i bez internetu, kromě AI. Na iPhonu to udělej dřív, než začneš zapisovat, protože aplikace na ploše má data oddělená od Safari.
+
 ## Vývoj
 
 ```
