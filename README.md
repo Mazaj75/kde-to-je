@@ -25,16 +25,19 @@ Data se slaďují přes soubor `data.json` v samostatném **soukromém** repozit
 
 Aplikace synchronizuje při otevření, dvě sekundy po změně a jinak každou minutu. Bez internetu funguje dál a změny doplní později. Když stejný záznam změní dvě zařízení, platí novější změna. Každá synchronizace je commit, takže se dá vrátit ke starší verzi, ale v historii zůstávají i smazané věci. Repozitář `kde-to-je-data` proto nikdy nepřepínej na veřejný.
 
-## AI
+## Fotky a tipy bez cizích služeb
 
-Čtení fotek a tipy, kde věc může být, volají AI přímo z prohlížeče tvým vlastním klíčem. V aplikaci otevři **Nastavení**, vyber Google Gemini nebo Claude a vlož klíč API. Bez klíče funguje všechno ostatní.
+Nic z toho nepotřebuje klíč, účet ani placenou službu a fotky neopustí zařízení.
 
-- Klíč se ukládá jen do prohlížeče. **Nikdy ho nedávej do repozitáře.**
-- Všechny tvoje projekty na `mazaj75.github.io` sdílejí jedno úložiště prohlížeče, takže kód z kteréhokoli z nich může klíč i token přečíst. Používej zvláštní klíč s nízkým limitem útraty.
+- **Věci z fotky:** v šuplíku dej **Přidat věci z fotky**, na věc na fotce klepni a vyber název. Rozpoznává model TinyCLIP přímo v prohlížeči. Zná přes 230 běžných věcí a plete se, proto jen nabízí. Napoprvé se stáhne asi 45 MB, pak funguje i bez internetu.
+- **Skříň z fotky:** z čelní fotky se odhadnou hrany mezi šuplíky, čáry doladíš a podle změřené výšky se spočítají přihrádky.
+- **Tipy:** když věc není zapsaná, aplikace podle slovníku nabídne místa, kde máš podobné věci.
+
+Licence modelu a knihovny jsou v `model/LICENCE.md`.
 
 ## Na telefonu
 
-Otevři stránku a přidej ji na plochu (iPhone: Safari → Sdílet → Přidat na plochu, Android: Chrome → ⋮ → Přidat na plochu). Pak se spouští jako aplikace a funguje i bez internetu, kromě AI. Na iPhonu to udělej dřív, než začneš zapisovat, protože aplikace na ploše má data oddělená od Safari.
+Otevři stránku a přidej ji na plochu (iPhone: Safari → Sdílet → Přidat na plochu, Android: Chrome → ⋮ → Přidat na plochu). Pak se spouští jako aplikace a funguje i bez internetu. Na iPhonu to udělej dřív, než začneš zapisovat, protože aplikace na ploše má data oddělená od Safari.
 
 ## Vývoj
 
