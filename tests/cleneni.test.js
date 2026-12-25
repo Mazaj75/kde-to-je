@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{layout,boxy,nazev,vyska}from'../js/cleneni.js';import{clean,plain}from'../js/store.js';
+const c=(def,cols)=>({base:5,...layout(def.map(([t,h,s=0,v=false],i)=>({id:'p'+i,t,h,n:'',s,v})),cols)});
+test('starší skříň bez sloupců zůstává stejná',()=>{const a={base:5,...layout([{id:'a',t:'s',h:20},{id:'b',t:'s',h:30}])};
+  assert.deepEqual(boxy(a),[{a:35,b:55,l:0,r:1},{a:5,b:35,l:0,r:1}]);assert.equal(nazev(a,0),'2. šuplík odspodu');assert.deepEqual(a.cols,[])});
+test('dva malé nahoře a široký dole',()=>{const a=c([['s',18],['s',99,0,true],['s',22]]),B=boxy(a);
+  assert.deepEqual(B[1],{a:27,b:45,l:.5,r:1});assert.equal(B[2].r,1);assert.equal(nazev(a,0),'2. šuplík odspodu vlevo');assert.equal(nazev(a,1),'2. šuplík odspodu vpravo');assert.equal(nazev(a,2),'1. šuplík odspodu')});
+test('sloupce s různou šířkou i výškou',()=>{const a=c([['s',20],['d',60],['s',30,1],['s',30,1]],[50,150]),B=boxy(a);
+  assert.equal(B[0].r,.25);assert.equal(B[2].l,.25);assert.equal(B[2].b,65);assert.equal(vyska(a),80);assert.equal(nazev(a,2),'pravý sloupec, 2. šuplík odspodu');assert.equal(nazev(a,1),'levý sloupec, dvířka')});
+test('úložiště a synchronizace členění zachová a opraví',()=>{const raw={rooms:[{id:'r',w:300,d:300}],cabs:[{id:'c',room:'r',w:90,d:40,cols:['x"',60],comps:[{id:'a',t:'s',h:20,v:true},{id:'b',t:'s',h:9,v:true},{id:'d',t:'s',h:20,s:7}]}],items:[]},S=clean(raw),k=S.cabs.get('c');
+  assert.equal(k.comps[0].v,false);assert.equal(k.comps[1].h,20);assert.equal(k.comps[2].s,1);assert.ok(k.cols.every(x=>typeof x==='number'&&x>0));assert.deepEqual(plain(clean(plain(S))),plain(S))});

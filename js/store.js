@@ -1,3 +1,4 @@
+import{layout}from'./cleneni.js';
 // Data žijí v prohlížeči (a po zapnutí synchronizace i v soukromém repozitáři).
 // Klíč má předponu, protože všechny projekty na *.github.io sdílejí jedno úložiště.
 export const KEY='kde-to-je:data';
@@ -12,9 +13,9 @@ export function clean(raw){
   for(const r of arr(raw?.rooms)){const id=oid(r?.id);if(id)S.rooms.set(id,{id,u:time(r.u),at:time(r.at),name:str(r.name,60)||'Místnost',w:num(r.w,400,100,2000),d:num(r.d,350,100,2000),door:pick(r.door,['t','b','l','r','n'],'n'),pos:num(r.pos,50,0,100)})}
   for(const c of arr(raw?.cabs)){
     const id=oid(c?.id),r=S.rooms.get(c?.room);if(!id||!r)continue;
-    const comps=arr(c.comps).filter(p=>oid(p?.id)).slice(0,40).map(p=>({id:p.id,t:pick(p.t,['s','p','d'],'p'),n:str(p.n,60),h:num(p.h,20,3,300)}));if(!comps.length)continue;
+    const comps=arr(c.comps).filter(p=>oid(p?.id)).slice(0,40).map(p=>({id:p.id,t:pick(p.t,['s','p','d'],'p'),n:str(p.n,60),h:num(p.h,20,3,300),s:Math.floor(num(p.s,0,0,9)),v:p.v===true}));if(!comps.length)continue;
     const w=num(c.w,80,10,r.w),d=num(c.d,40,10,r.d);
-    S.cabs.set(id,{id,u:time(c.u),room:r.id,name:str(c.name,60)||'Skříň',w,d,x:num(c.x,0,0,r.w-w),y:num(c.y,0,0,r.d-d),base:num(c.base,0,0,300),side:!!c.side,comps})}
+    S.cabs.set(id,{id,u:time(c.u),room:r.id,name:str(c.name,60)||'Skříň',w,d,x:num(c.x,0,0,r.w-w),y:num(c.y,0,0,r.d-d),base:num(c.base,0,0,300),side:!!c.side,...layout(comps,arr(c.cols).map(x=>num(x,0,0,2000)))})}
   for(const i of arr(raw?.items)){const id=oid(i?.id),c=S.cabs.get(i?.cab);if(id&&c?.comps.some(p=>p.id===i.comp)&&str(i.name,1))S.items.set(id,{id,u:time(i.u),name:str(i.name,120),note:str(i.note,160),cab:c.id,comp:i.comp})}
   const old=Date.now()-YEAR;
   for(const[k,t]of Object.entries(raw?.dels&&typeof raw.dels==='object'?raw.dels:{})){const[kind,id]=k.split('/');if(KINDS.includes(kind)&&oid(id)&&time(t)>old)S.dels.set(k,time(t))}

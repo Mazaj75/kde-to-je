@@ -6,21 +6,18 @@ import{SLOVA}from'./slovnik.js';
 import{bod,cela,najdi,stav}from'./rozpoznani.js';
 import{kamera,skrin,doPlanu}from'./stena.js';
 import{hrany}from'./hrany.js';
+import{T,layout,rady,boxy,vyska,nazev,sloupec}from'./cleneni.js';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const num=(v,d,a,b)=>{const n=parseFloat(String(v).replace(',','.'));return clamp(isFinite(n)?n:d,a,b)};
-const T={s:'šuplík',p:'police',d:'dvířka'},ROOMH=260;
 const S=load();
 let room=null,cab=null,comp=null,hits=[],cur=-1,moving=false,D=null,view='find';
 const by=(a,b)=>String(a.name).localeCompare(String(b.name),'cs');
 const rooms=()=>[...S.rooms.values()].sort((a,b)=>(a.at||0)-(b.at||0)),cabsOf=r=>[...S.cabs.values()].filter(c=>c.room===r).sort(by);
 const itemsOf=(c,p)=>[...S.items.values()].filter(i=>i.cab===c&&(!p||i.comp===p)).sort(by);
 const vec=n=>n+(n===1?' věc':n>1&&n<5?' věci':' věcí');
-const total=c=>c.comps.reduce((s,p)=>s+p.h,0);
-// výška přihrádky nad zemí; comps jsou seřazené shora dolů
-const span=(c,i)=>{const b=c.base+c.comps.slice(i+1).reduce((s,p)=>s+p.h,0);return[Math.round(b),Math.round(b+c.comps[i].h)]};
-const ord=(c,i)=>{const t=c.comps[i].t,all=c.comps.filter(p=>p.t===t).length,k=c.comps.slice(i).filter(p=>p.t===t).length;return all===1?T[t]:k+'. '+T[t]+' odspodu'};
+const span=(c,i)=>{const b=boxy(c)[i];return[Math.round(b.a),Math.round(b.b)]},ord=nazev;
 const label=(c,i)=>c.comps[i].n||ord(c,i);
 const reach=(a,b)=>{const m=(a+b)/2;return m<40?'u země, sehni se':m<75?'pod úrovní pasu':m<120?'kolem pasu':m<165?'na úrovni očí a hrudi':m<200?'nad hlavou':'vysoko, vezmi si stoličku'};
 
@@ -31,7 +28,7 @@ function sheet(on){B.classList.toggle('sheet',!!on&&mob());render();if(on)$('fro
 function all(){const l=[...S.items.values()].sort(by);$('all').innerHTML=`<h2>${vec(l.length)} v seznamu</h2>`+l.slice(0,200).map(x=>{const c=S.cabs.get(x.cab),i=c?c.comps.findIndex(p=>p.id===x.comp):-1;return i<0?'':`<button data-i="${esc(x.id)}">${esc(x.name)}<small>${esc(c.name)}, ${esc(label(c,i))}</small></button>`}).join('')+(l.length>200?'<p class="soft">Další najdeš hledáním.</p>':'')}
 function toast(t,undo){const e=$('toast');e.textContent=t;if(undo){const b=document.createElement('button');b.textContent='Vrátit';b.onclick=()=>{undo();e.hidden=true};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,undo?8000:4000)}
 function commit(){if(!save(S))toast('Uložení se nepovedlo, úložiště prohlížeče je plné nebo zakázané.')}
-const put=(k,o)=>{S[k].set(o.id,{...o,u:stamp()});S.dels.delete(k+'/'+o.id);commit();changed()};
+const put=(k,o)=>{if(k==='cabs')o={...o,...layout(o.comps,o.cols)};S[k].set(o.id,{...o,u:stamp()});S.dels.delete(k+'/'+o.id);commit();changed()};
 const del=(k,id)=>{S[k].delete(id);S.dels.set(k+'/'+id,stamp());commit();changed()};
 function render(){
  cls();
@@ -60,27 +57,27 @@ function front(){
  if(!c){F.innerHTML='<h2>Místnost je zatím prázdná</h2><p style="margin-top:8px">Přidej první skříň a pak ji přetáhni na správné místo.</p>';return}
  const old=$('add'),keep=old&&{v:old.value,f:document.activeElement===old,c:F.dataset.c===cab+comp};
  F.dataset.c=cab+comp;
- F.innerHTML=`<div id="fh"><div><h2>${esc(c.name)}</h2><p class="soft">Pohled zepředu, výšky od podlahy</p></div><div class="row" style="flex:none"><button class="mob" data-a="opens">Obsah skříně</button><button data-a="edcab">Upravit</button><button class="mob" data-a="shut">Zavřít</button></div></div><svg id="el" role="group" aria-label="Pohled zepředu"></svg>`+c.comps.map((p,i)=>{const[a,b]=span(c,i),its=itemsOf(cab,p.id),on=p.id===comp;
- return `<div class="comp${on?' on':''}"><button data-p="${esc(p.id)}" aria-expanded="${on}"><span>${esc(label(c,i))}<small>${p.n?esc(ord(c,i))+', ':''}${a}–${b} cm</small></span><span class="n">${its.length?vec(its.length):'prázdné'}</span></button>${on?`<div class="items">${its.map(x=>`<div class="it${hits.some(h=>h.item===x.id)?' hit':''}"><span><b>${esc(x.name)}</b>${x.note?`<small>${esc(x.note)}</small>`:''}</span><button data-i="${esc(x.id)}" aria-label="Upravit ${esc(x.name)}">Upravit</button></div>`).join('')}<form class="addf" id="addf"><input id="add" autocomplete="off" aria-label="Přidat věc" placeholder="Přidat věc, víc oddělíš čárkou"><button class="main">Přidat</button></form><button class="addph" data-ph="items">Přidat věci z fotky</button></div>`:''}</div>`}).join('');
+ F.innerHTML=`<div id="fh"><div><h2>${esc(c.name)}</h2><p class="soft">Pohled zepředu, výšky od podlahy</p></div><div class="row" style="flex:none"><button class="mob" data-a="opens">Obsah skříně</button><button data-a="edcab">Upravit</button><button class="mob" data-a="shut">Zavřít</button></div></div><svg id="el" role="group" aria-label="Pohled zepředu"></svg>`+c.comps.map((p,i)=>{const[a,b]=span(c,i),its=itemsOf(cab,p.id),on=p.id===comp,nc=c.cols?.length||1,nm=ord(c,i,true);
+ return `${nc>1&&(!i||c.comps[i-1].s!==p.s)?`<h3 class="colh">${esc(sloupec(p.s,nc))}</h3>`:''}<div class="comp${on?' on':''}"><button data-p="${esc(p.id)}" aria-expanded="${on}"><span>${esc(p.n||nm)}<small>${p.n?esc(nm)+', ':''}${a}–${b} cm</small></span><span class="n">${its.length?vec(its.length):'prázdné'}</span></button>${on?`<div class="items">${its.map(x=>`<div class="it${hits.some(h=>h.item===x.id)?' hit':''}"><span><b>${esc(x.name)}</b>${x.note?`<small>${esc(x.note)}</small>`:''}</span><button data-i="${esc(x.id)}" aria-label="Upravit ${esc(x.name)}">Upravit</button></div>`).join('')}<form class="addf" id="addf"><input id="add" autocomplete="off" aria-label="Přidat věc" placeholder="Přidat věc, víc oddělíš čárkou"><button class="main">Přidat</button></form><button class="addph" data-ph="items">Přidat věci z fotky</button></div>`:''}</div>`}).join('');
  if(keep?.c&&$('add')){$('add').value=keep.v;if(keep.f)$('add').focus({preventScroll:true})}
  elev(c);F.scrollTop=st;
 }
 const face=c=>c.side?c.d:c.w;
 function elev(c){
  const s=$('el'),W=s.clientWidth;if(!W)return;
- const top=c.base+total(c),H=Math.max(top,180)+12,hu=W>=270,k=Math.min((mob()?clamp(innerHeight*.32,180,270):330)/H,(W-(hu?150:42))/face(c)),h=H*k+8,Y=v=>h-4-v*k,cw=face(c)*k,x=hu?56:38,g=hu?40:28;
+ const BX=boxy(c),top=c.base+vyska(c),H=Math.max(top,180)+12,hu=W>=270,k=Math.min((mob()?clamp(innerHeight*.32,180,270):330)/H,(W-(hu?150:42))/face(c)),h=H*k+8,Y=v=>h-4-v*k,CW=face(c)*k,X=hu?56:38,g=hu?40:28;
  s.setAttribute('viewBox',`0 0 ${W} ${h}`);s.style.height=h+'px';
- let o='',px=Math.min(x+cw+56,W-30);
+ let o='',px=Math.min(X+CW+56,W-30);
  for(let v=0;v<=H-8;v+=50)o+=`<path d="M${g} ${Y(v)}H${W}" stroke="var(--line)"/><text x="0" y="${Y(v)+(v?4:-3)}" font-size="13" fill="var(--soft)">${v}</text>`;
  if(hu)o+=`<g fill="var(--soft)" opacity=".45"><circle cx="${px}" cy="${Y(161)}" r="${11*k}"/><path d="M${px-20*k} ${Y(80)}V${Y(130)}q0 ${-16*k} ${16*k} ${-16*k}h${8*k}q${16*k} 0 ${16*k} ${16*k}V${Y(80)}h${-7*k}V${Y(0)}h${-11*k}V${Y(72)}h${-4*k}V${Y(0)}h${-11*k}V${Y(80)}z"/></g>`;
- c.comps.forEach((p,i)=>{const[a,b]=span(c,i),hit=isHit(c.id,p.id),on=p.id===comp,y=Y(b),ph=(b-a)*k,f=on?'var(--hit)':hit?'color-mix(in srgb,var(--hit) 38%,var(--wood))':'var(--wood)',t=on?'var(--hitink)':'var(--woodink)',m=x+cw/2;
+ c.comps.forEach((p,i)=>{const{a,b,l,r}=BX[i],x=X+CW*l,cw=CW*(r-l),hit=isHit(c.id,p.id),on=p.id===comp,y=Y(b),ph=(b-a)*k,f=on?'var(--hit)':hit?'color-mix(in srgb,var(--hit) 38%,var(--wood))':'var(--wood)',t=on?'var(--hitink)':'var(--woodink)',m=x+cw/2;
   o+=`<g data-p="${esc(p.id)}"><rect x="${x}" y="${y}" width="${cw}" height="${ph}" fill="${f}" stroke="var(--wood2)" stroke-width="2"/>`;
-  const txt=ph>17&&cw>64;
-  if(txt)o+=`<text x="${m}" y="${y+ph/2+4.5}" text-anchor="middle" font-size="13" font-weight="600" fill="${t}">${esc((l=>l.length*7.2<cw-6?l:p.n?l.slice(0,Math.floor(cw/8)-1)+'…':l.replace(/ (šuplík|police|dvířka) /,' '))(label(c,i)))}</text>`;
+  const full=p.n||ord(c,i,true),fit=[full,full.replace(/ (šuplík|police|dvířka) /,' '),...p.n?[full.slice(0,Math.max(0,Math.floor(cw/8)-1))+'…']:[T[p.t]]].find(l=>l.length*7.2<cw-6),txt=ph>17&&cw>40&&fit;
+  if(txt)o+=`<text x="${m}" y="${y+ph/2+4.5}" text-anchor="middle" font-size="13" font-weight="600" fill="${t}">${esc(fit)}</text>`;
   if(p.t==='s'&&(ph>34||!txt))o+=`<path d="M${m-10} ${y+Math.min(9,ph/2)}h20" stroke="${t}" stroke-width="3" stroke-linecap="round"/>`;
   if(p.t==='d')o+=`<path d="M${x+cw-8} ${y+ph/2-8}v16" stroke="${t}" stroke-width="3" stroke-linecap="round"/>`;
   o+='</g>'});
- if(c.base>0&&c.base<30)o+=`<path d="M${x+5} ${Y(c.base)}V${Y(0)}M${x+cw-5} ${Y(c.base)}V${Y(0)}" stroke="var(--wood2)" stroke-width="4"/>`;
+ if(c.base>0&&c.base<30)o+=`<path d="M${X+5} ${Y(c.base)}V${Y(0)}M${X+CW-5} ${Y(c.base)}V${Y(0)}" stroke="var(--wood2)" stroke-width="4"/>`;
  s.innerHTML=o+`<path d="M${g} ${Y(0)}H${W}" stroke="var(--ink)" stroke-width="3"/>`;
 }
 
@@ -105,23 +102,35 @@ function guess(q){
  return tipy(q,m).map(t=>({...ref[t.i],why:t.why}))}
 
 // dialogy
-const PRE={'Komoda, 4 šuplíky':[100,45,5,'s20 s20 s20 s20'],'Šatní skříň':[120,60,5,'p35 d110 s25 s25'],'Horní skříňka':[80,35,145,'p30 p30'],'Spodní skříňka':[60,60,10,'s15 d60'],'Regál, 5 polic':[80,30,5,'p35 p35 p35 p35 p35'],'Noční stolek':[45,40,5,'s15 s15 p20']};
-const mk=s=>s.split(' ').map(x=>({id:uid(),t:x[0],h:+x.slice(1),n:''}));
+const PRE={'Komoda, 4 šuplíky':[100,45,5,'s20 s20 s20 s20'],'Komoda, 2 malé nahoře':[100,45,5,'s18 +s18 s22 s22 s22'],'Komoda, 2 sloupce':[140,45,5,'s20 s20 s20 | s20 s20 s20'],'Šatní skříň':[120,60,5,'p35 d110 s25 s25'],'Horní skříňka':[80,35,145,'p30 p30'],'Spodní skříňka':[60,60,10,'s15 d60'],'Regál, 5 polic':[80,30,5,'p35 p35 p35 p35 p35'],'Noční stolek':[45,40,5,'s15 s15 p20']};
+const mk=s=>s.split(' | ').flatMap((k,i)=>k.split(' ').map(x=>{const v=x[0]==='+';if(v)x=x.slice(1);return{id:uid(),t:x[0],h:+x.slice(1),n:'',s:i,v}}));
 const fld=(k,l,t='text',x='')=>`<label>${l}<input id="d-${k}" data-k="${k}" type="${t}" ${t==='number'?'inputmode="decimal" step="any"':'autocomplete="off"'} value="${esc(D[k])}" ${x}></label>`;
 const foot=(d,t)=>`<div class="row"><button class="main">Uložit</button><button type="button" data-a="close">Zrušit</button>${d?`<button type="button" class="bad" data-a="del" style="margin-left:auto">${t||'Smazat'}</button>`:''}</div>`;
+const SPLIT='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18v12H3zM12 6v12" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+function cabEdit(){
+ const n=D.cols.length||1,sel=(p,i)=>`<select id="t${i}" data-ci="${i}" data-k="t" aria-label="Typ">${Object.entries(T).map(([v,t])=>`<option value="${v}"${p.t===v?' selected':''}>${t}</option>`).join('')}</select>`;
+ const R=rady(D);let h=`<h3>Přihrádky shora dolů</h3><p class="soft sm">Typ, vlastní název (nemusíš vyplnit) a výška v cm. Tlačítkem ${SPLIT} rozdělíš řadu na přihrádky vedle sebe.</p><svg id="mini" viewBox="0 0 160 90" role="img" aria-label="Náhled členění"></svg>`;
+ for(let c=0;c<n;c++){
+  h+=n>1?`<div class="colb"><div class="colt"><b>${esc(sloupec(c,n))}</b><label>šířka cm<input id="c${c}" data-cw="${c}" type="number" inputmode="decimal" step="any" value="${esc(Math.round(D.cols[c]*10)/10)}"></label><button type="button" class="bad" data-rc="${c}">Odebrat</button></div>`:'<div class="colb">';
+  for(const r of R.filter(r=>r.s===c))r.ids.forEach((i,j)=>{const p=D.comps[i];h+=`<div class="ce${j?' beside':''}">${sel(p,i)}<input id="n${i}" data-ci="${i}" data-k="n" value="${esc(p.n)}" placeholder="${r.ids.length>1?(j+1)+'. zleva':'název'}" aria-label="Název">${j?'<span class="soft">vedle</span>':`<input id="h${i}" data-ci="${i}" data-k="h" type="number" inputmode="decimal" step="any" value="${esc(p.h)}" aria-label="Výška v cm">`}${j?'<span></span>':`<button type="button" data-sp="${i}" aria-label="Rozdělit řadu, přidat přihrádku vedle"${r.ids.length>5?' disabled':''}>${SPLIT}</button>`}<button type="button" data-rm="${i}" aria-label="Odebrat přihrádku"${D.comps.length<2?' disabled':''}>×</button></div>`});
+  h+=`<div class="row addc"><button type="button" data-ad="s" data-c="${c}">+ Šuplík</button><button type="button" data-ad="p" data-c="${c}">+ Police</button><button type="button" data-ad="d" data-c="${c}">+ Dvířka</button></div></div>`}
+ return h+(n<6?'<button type="button" data-a="addcol">+ Sloupec vedle</button>':'')+(n>1?'<p class="soft sm">Když součet šířek nesedí se šířkou skříně, přepočítám je poměrem.</p>':'')}
+function mini(){
+ const m=$('mini');if(!m||D?.kind!=='cab')return;const c={base:0,...layout(D.comps.map(p=>({...p,h:num(p.h,20,3,300)})),D.cols.map(x=>num(x,1,1,2000)))},B=boxy(c),H=Math.max(...B.map(b=>b.b)),w0=num(D.side?D.d:D.w,80,10,2000),k=Math.min(156/w0,86/H),w=w0*k,x=80-w/2;
+ m.innerHTML=B.map(b=>`<rect x="${x+b.l*w}" y="${88-b.b*k}" width="${(b.r-b.l)*w}" height="${(b.b-b.a)*k}" fill="var(--wood)" stroke="var(--wood2)" stroke-width="1.5"/>`).join('')}
 function dialog(){
  const sy0=$('dlg').scrollTop;
  let h='';
  if(D.kind==='room')h=`<h2>${D.id?'Upravit místnost':'Nová místnost'}</h2>${fld('name','Název','text','required placeholder="Třeba kuchyň"')}<div class="g3">${fld('w','Šířka (cm)','number','required')}${fld('d','Hloubka (cm)','number','required')}</div><div class="g3"><label>Dveře<select id="d-door" data-k="door">${[['b','dole'],['t','nahoře'],['l','vlevo'],['r','vpravo'],['n','nekreslit']].map(([v,t])=>`<option value="${v}"${D.door===v?' selected':''}>${t}</option>`).join('')}</select></label><label style="grid-column:span 2">Kde na té stěně<input id="d-pos" data-k="pos" type="range" min="0" max="100" value="${esc(D.pos)}"></label></div>${D.sure?`<p class="bad" style="color:var(--hit)">Smaže se i ${cabsOf(D.id).length} skříní a všechno, co je v nich. Klepni ještě jednou pro smazání.</p>`:''}${foot(D.id,D.sure?'Opravdu smazat':'')}`;
- if(D.kind==='cab')h=`<h2>${D.id?'Upravit skříň':'Nová skříň'}</h2>${D.id||!D.pre?'':`<label>Začít od<select id="d-pre">${Object.keys(PRE).map(k=>`<option${k===D.pre?' selected':''}>${k}</option>`).join('')}</select></label>`}${fld('name','Název','text','required')}<div class="g3">${fld('w','Šířka (cm)','number')}${fld('d','Hloubka (cm)','number')}${fld('base','Od země (cm)','number')}</div><h3>Přihrádky shora dolů</h3><p class="soft" style="font-size:14px">Typ, vlastní název (nemusíš vyplnit) a výška v cm</p>${D.comps.map((p,i)=>`<div class="ce"><select id="t${i}" data-ci="${i}" data-k="t" aria-label="Typ">${Object.entries(T).map(([v,t])=>`<option value="${v}"${p.t===v?' selected':''}>${t}</option>`).join('')}</select><input id="n${i}" data-ci="${i}" data-k="n" value="${esc(p.n)}" placeholder="název" aria-label="Název"><input id="h${i}" data-ci="${i}" data-k="h" type="number" inputmode="decimal" step="any" value="${esc(p.h)}" aria-label="Výška v cm"><button type="button" data-rm="${i}" aria-label="Odebrat přihrádku"${D.comps.length<2?' disabled':''}>×</button></div>`).join('')}<div class="row"><button type="button" data-ad="s">+ Šuplík</button><button type="button" data-ad="p">+ Police</button><button type="button" data-ad="d">+ Dvířka</button></div>${D.id?'<button type="button" data-a="rot">Otočit o 90° na plánku</button>':''}${foot(D.id)}`;
+ if(D.kind==='cab')h=`<h2>${D.id?'Upravit skříň':'Nová skříň'}</h2>${D.id||!D.pre?'':`<label>Začít od<select id="d-pre">${Object.keys(PRE).map(k=>`<option${k===D.pre?' selected':''}>${k}</option>`).join('')}</select></label>`}${fld('name','Název','text','required')}<div class="g3">${fld('w','Šířka (cm)','number')}${fld('d','Hloubka (cm)','number')}${fld('base','Od země (cm)','number')}</div>${cabEdit()}${D.id?'<button type="button" data-a="rot">Otočit o 90° na plánku</button>':''}${foot(D.id)}`;
  if(D.kind==='item')h=`<h2>Upravit věc</h2>${fld('name','Název','text','required')}${fld('note','Poznámka nebo jiná slova','text','placeholder="Třeba Canon, fotoaparát"')}<label>Kde leží<select id="d-loc" data-k="loc">${rooms().map(r=>cabsOf(r.id).map(c=>`<optgroup label="${esc(r.name+', '+c.name)}">${c.comps.map((p,i)=>{const v=c.id+'|'+p.id;return`<option value="${esc(v)}"${v===D.loc?' selected':''}>${esc(c.name+', '+label(c,i))}</option>`}).join('')}</optgroup>`).join('')).join('')}</select></label>${foot(true)}`;
  if(D.kind==='photo')h=photoView();
  if(D.kind==='wall')h=wallView();
  if(D.kind==='set')h=setView();
  if(D.kind==='imp')h=impView();
- $('dlg').innerHTML=`<form id="df">${h}</form>`;if(!$('dlg').open)$('dlg').showModal();else $('dlg').scrollTop=sy0;
+ $('dlg').innerHTML=`<form id="df">${h}</form>`;if(!$('dlg').open)$('dlg').showModal();else $('dlg').scrollTop=sy0;mini();
 }
-const open=d=>{D=d;dialog()},close=()=>{D=null;$('dlg').close()};
+const open=d=>{D=d;if(D.kind==='cab')Object.assign(D,layout(D.comps,D.cols));dialog()},close=()=>{D=null;$('dlg').close()};
 const newRoom=()=>open({kind:'room',name:'',w:400,d:350,door:'b',pos:50});
 const newCab=()=>{const k=Object.keys(PRE)[0],p=PRE[k];open({kind:'cab',pre:k,name:'Komoda',w:p[0],d:p[1],base:p[2],comps:mk(p[3])})};
 function fit(c,r){c.x=clamp(c.x,0,Math.max(0,r.w-c.w));c.y=clamp(c.y,0,Math.max(0,r.d-c.d))}
@@ -133,8 +142,9 @@ function saveDialog(){
  if(D.kind==='imp')return applyImport(false);
  const name=String(D.name).trim();if(!name)return;
  if(D.kind==='room'){const o={...(S.rooms.get(D.id)||{id:uid(),at:Date.now()}),name,w:num(D.w,400,100,2000),d:num(D.d,350,100,2000),door:D.door,pos:num(D.pos,50,0,100)};put('rooms',o);for(const c of cabsOf(o.id)){const n={...c};fit(n,o);if(n.x!==c.x||n.y!==c.y)put('cabs',n)}room=o.id}
- if(D.kind==='cab'){const r=S.rooms.get(room),old=S.cabs.get(D.id),o={...(old||{id:uid(),room}),name,w:num(D.w,80,10,r.w),d:num(D.d,40,10,r.d),side:!!D.side,base:num(D.base,0,0,300),comps:D.comps.map(p=>({id:p.id,t:p.t,n:String(p.n).trim(),h:num(p.h,20,3,300)}))};
-  if(old){fit(o,r);const ids=o.comps.map(p=>p.id),lost=itemsOf(o.id).filter(i=>!ids.includes(i.comp));for(const i of lost){const at=old.comps.findIndex(p=>p.id===i.comp);put('items',{...i,comp:ids[clamp(at,0,ids.length-1)]})}if(lost.length)toast(vec(lost.length)+' z odebrané přihrádky jsem přesunul do sousední.')}else place(o,r);
+ if(D.kind==='cab'){const r=S.rooms.get(room),old=S.cabs.get(D.id),o={...(old||{id:uid(),room}),name,w:num(D.w,80,10,r.w),d:num(D.d,40,10,r.d),side:!!D.side,base:num(D.base,0,0,300),cols:D.cols.map(x=>num(x,1,1,2000)),comps:D.comps.map(p=>({id:p.id,t:p.t,n:String(p.n).trim(),h:num(p.h,20,3,300),s:p.s,v:p.v}))};
+  if(o.cols.length){const k=face(o)/o.cols.reduce((a,b)=>a+b);o.cols=o.cols.map(x=>Math.round(x*k*10)/10)}
+  if(old){fit(o,r);const ids=o.comps.map(p=>p.id),lost=itemsOf(o.id).filter(i=>!ids.includes(i.comp));for(const i of lost){const OB=boxy(old),at=OB[old.comps.findIndex(p=>p.id===i.comp)],NB=boxy({...o,...layout(o.comps,o.cols)}),L=layout(o.comps,o.cols).comps,W=face(old),mid=b=>[(b.l+b.r)/2*W,(b.a+b.b)/2],[ax,ay]=mid(at),near=NB.map((b,j)=>[Math.hypot(mid(b)[0]-ax,mid(b)[1]-ay),L[j].id]).sort((p,q)=>p[0]-q[0])[0][1];put('items',{...i,comp:near})}if(lost.length)toast(vec(lost.length)+' z odebrané přihrádky jsem přesunul do sousední.')}else place(o,r);
   put('cabs',o);cab=o.id;if(!old){comp=o.comps[0].id;moving=true;view='plan';B.classList.remove('sheet');toast('Teď skříň přetáhni na její místo.')}}
  if(D.kind==='item'){const[c,p]=D.loc.split('|');if(!S.cabs.has(c)){close();return toast('Tahle skříň už neexistuje.')}put('items',{...S.items.get(D.id),id:D.id,name,note:String(D.note).trim(),cab:c,comp:p});cab=c;comp=p;room=S.cabs.get(c).room}
  const nr=D.kind==='room'&&!D.id;close();if(nr)go('plan');render();results()}
@@ -322,6 +332,17 @@ const p=e.target.closest('[data-p]')?.dataset.p,i=e.target.closest('[data-i]')?.
  if(p){comp=comp===p?null:p;front()}else if(i){const x=S.items.get(i);open({kind:'item',id:i,name:x.name,note:x.note||'',loc:x.cab+'|'+x.comp})}
  else if(e.target.closest('[data-a=edcab]')){const c=S.cabs.get(cab);open({...JSON.parse(JSON.stringify(c)),kind:'cab'})}};
 $('front').onsubmit=e=>{e.preventDefault();const ns=$('add').value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);ns.forEach(name=>put('items',{id:uid(),name:name.slice(0,120),note:'',cab,comp}));$('add').value='';front();$('add').focus({preventScroll:true})};
+const relayout=()=>{Object.assign(D,layout(D.comps,D.cols.map(x=>num(x,1,1,2000))));dialog()};
+// úpravy členění; vrací true, když se něco změnilo
+function cabClick(b){
+ if(D.kind!=='cab')return false;const C=D.comps,d=b.dataset;
+ if(d.rm){const i=+d.rm;if(!C[i].v&&C[i+1]?.v)C[i+1].v=false;C.splice(i,1);return true}
+ if(d.sp){let i=+d.sp;const p=C[i];while(C[i+1]?.v)i++;C.splice(i+1,0,{id:uid(),t:p.t,h:p.h,n:'',s:p.s,v:true});return true}
+ if(d.ad){const s=+d.c,at=C.findLastIndex(p=>p.s===s);C.splice(at+1,0,{id:uid(),t:d.ad,h:{d:60,p:30,s:20}[d.ad],n:'',s,v:false});return true}
+ if(d.rc){D.comps=C.filter(p=>p.s!==+d.rc);D.cols.splice(+d.rc,1);D.comps.forEach(p=>{if(p.s>+d.rc)p.s--});return true}
+ if(d.a==='addcol'){const n=D.cols.length||1,W=num(D.side?D.d:D.w,80,10,2000);
+  D.comps=[...C,...C.filter(p=>p.s===n-1).map(p=>({...p,id:uid(),n:'',s:n}))];D.cols=Array(n+1).fill(Math.round(W/(n+1)*10)/10);return true}
+ return false}
 const G=$('dlg');G.addEventListener('close',()=>{D=null;stav.cb=null;freeImg()});
 G.addEventListener('change',e=>{if(e.target.id==='d-imp'&&e.target.files[0])importData(e.target.files[0]);if(e.target.id==='d-file'&&e.target.files[0]){if(D.kind==='wall'&&!S.rooms.has(D.to)&&!(String(D.name).trim()&&num(D.w,0,0,2000)>=100&&num(D.d,0,0,2000)>=100)){e.target.value='';D.err='Nejdřív vyplň název, šířku a hloubku místnosti (aspoň 100 cm).';return dialog()}takePhoto(e.target.files[0])}});
 const wallMove=(b,x,y)=>{
@@ -340,7 +361,7 @@ G.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ln]');if(!b
  b.onpointerup=b.onpointercancel=()=>{b.onpointermove=null;D.sel=i;D.moved=Date.now();dialog()}});
 G.addEventListener('keydown',e=>{const i=e.target.dataset?.ln,d={ArrowUp:-.005,ArrowDown:.005}[e.key];if(i===undefined||!d)return;e.preventDefault();D.lines[i]=clamp(D.lines[i]+d,i>0?D.lines[i-1]+.02:0,D.lines[+i+1]!==undefined?D.lines[+i+1]-.02:1);D.sel=+i;dialog();G.querySelector(`[data-ln="${i}"]`)?.focus()});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-ph]')?.dataset.ph;if(m)openPhoto(m)});G.onsubmit=e=>{e.preventDefault();saveDialog()};
-G.oninput=e=>{const t=e.target,k=t.dataset.k;if(!D)return;if(t.id==='d-pre'){const p=PRE[t.value];Object.assign(D,{pre:t.value,name:t.value.split(',')[0],w:p[0],d:p[1],base:p[2],comps:mk(p[3])});dialog();return}if(t.dataset.wn){D.bx[t.dataset.wn].name=t.value;return}if(!k)return;if(k==='to'&&D.kind==='wall'){D.to=t.value;return dialog()}if(t.dataset.ci)D.comps[t.dataset.ci][k]=t.value;else D[k]=t.value;if(k==='h'&&D.kind==='photo'){const g=gaps();$('gp').textContent=g.length?'Přihrádky shora: '+g.join(', ')+' cm':''}};
+G.oninput=e=>{const t=e.target,k=t.dataset.k;if(!D)return;if(t.id==='d-pre'){const p=PRE[t.value];Object.assign(D,{cols:[],pre:t.value,name:t.value.split(',')[0],w:p[0],d:p[1],base:p[2],comps:mk(p[3])});relayout();return}if(t.dataset.wn){D.bx[t.dataset.wn].name=t.value;return}if(t.dataset.cw){D.cols[t.dataset.cw]=t.value;return mini()}if(!k)return;if(k==='to'&&D.kind==='wall'){D.to=t.value;return dialog()}if(t.dataset.ci){const i=+t.dataset.ci;D.comps[i][k]=t.value;if(k==='h')for(let j=i+1;D.comps[j]?.v;j++)D.comps[j].h=t.value;mini()}else D[k]=t.value;if(k==='h'&&D.kind==='photo'){const g=gaps();$('gp').textContent=g.length?'Přihrádky shora: '+g.join(', ')+' cm':''}};
 G.onclick=e=>{
  const pic=e.target.closest('#ph');
  if(pic&&D?.kind==='photo'){const q=pic.getBoundingClientRect(),x=(e.clientX-q.left)/q.width,y=(e.clientY-q.top)/q.height;
@@ -351,7 +372,7 @@ G.onclick=e=>{
   // z překrytých rámečků vybrat nejmenší
   const i=D.bx.map((o,i)=>[o,i]).filter(([o])=>x>=o.b[0]&&x<=o.b[2]&&y>=o.b[1]&&y<=o.b[3]).sort((a,b)=>area(a[0])-area(b[0]))[0]?.[1];
   if(i!==undefined)D.sel=i;else if(D.bx.length<20){D.bx.push({b:[clamp(x-.1,0,.8),clamp(y-.12,0,.76),clamp(x+.1,.2,1),clamp(y+.12,.24,1)],c:'skrin'});D.sel=D.bx.length-1}D.err='';return dialog()}
- const b=e.target.closest('button');if(!b)return;if(b.dataset.wx){D.bx.splice(b.dataset.wx,1);D.sel=-1;return dialog()}if(b.dataset.nm){const i=D.list.indexOf(b.dataset.nm);i<0?addName(b.dataset.nm):D.list.splice(i,1);return dialog()}if(b.dataset.dl){D.list.splice(b.dataset.dl,1);return dialog()}const a=b.dataset.a;if(a==='close')close();else if(a==='wback'){D.step='rohy';dialog()}else if(a==='wdone'){close();go('plan');moving=true;render();toast('Zkontroluj plánek a skříně případně posuň.')}else if(a==='own'){addName($('d-own').value);dialog()}else if(a==='dline'){D.lines.splice(D.sel,1);D.sel=-1;dialog()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
+ const b=e.target.closest('button');if(!b)return;if(b.dataset.wx){D.bx.splice(b.dataset.wx,1);D.sel=-1;return dialog()}if(b.dataset.nm){const i=D.list.indexOf(b.dataset.nm);i<0?addName(b.dataset.nm):D.list.splice(i,1);return dialog()}if(b.dataset.dl){D.list.splice(b.dataset.dl,1);return dialog()}const a=b.dataset.a;if(a==='close')close();else if(a==='wback'){D.step='rohy';dialog()}else if(a==='wdone'){close();go('plan');moving=true;render();toast('Zkontroluj plánek a skříně případně posuň.')}else if(a==='own'){addName($('d-own').value);dialog()}else if(a==='dline'){D.lines.splice(D.sel,1);D.sel=-1;dialog()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(cabClick(b))relayout()};
 let lw=0;const ro=new ResizeObserver(()=>{if(innerWidth!==lw){lw=innerWidth;if(room){plan();const c=S.cabs.get(cab);if(c&&$('el'))elev(c)}}});ro.observe(document.body);
 
 // jiná karta prohlížeče něco změnila

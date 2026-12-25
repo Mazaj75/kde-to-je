@@ -4,6 +4,8 @@ Webová aplikace na hledání věcí doma. Nakreslíš si plánek místnosti se 
 
 Čisté HTML, CSS a JavaScript, bez sestavování a bez serveru.
 
+Skříň může mít víc sloupců a každá řada se dá rozdělit na přihrádky vedle sebe.
+
 ## Zapnutí na GitHub Pages
 
 1. **Settings → General → Danger Zone → Change visibility** a zvol **Public**. (Pages ze soukromého repozitáře vyžadují placený plán.)
