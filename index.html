@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Kde to je</title>
+<meta name="description" content="Domácí vyhledávač věcí. Nakresli si skříně a šuplíky, zapiš, co v nich je, a pak už jen hledej.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<h1>Kde to je</h1>
+<form id="sf" role="search"><input id="q" type="search" autocomplete="off" enterkeyhint="search" aria-label="Co hledáš" placeholder="Co hledáš? Třeba nabíječka na foťák"><button>Najít</button></form>
+<div id="res"></div><p id="msg" role="status"></p>
+<button id="ai" type="button" hidden>Zeptat se AI, kde by to mohlo být</button>
+</div></header>
+<main class="band"><div class="in">
+<section id="empty" hidden>
+<svg viewBox="0 0 340 170" role="img" aria-label="Komoda se zvýrazněným šuplíkem"><path d="M0 160H340" stroke="var(--ink)" stroke-width="4"/><rect x="30" y="20" width="150" height="138" rx="4" fill="var(--wood)" stroke="var(--wood2)" stroke-width="4"/><path d="M30 54H180M30 124H180" stroke="var(--wood2)" stroke-width="4"/><rect x="18" y="56" width="174" height="34" fill="var(--hit)"/><path d="M30 90H180" stroke="var(--wood2)" stroke-width="4"/><path d="M90 37h30M90 73h30M90 107h30M90 141h30" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/><path d="M206 73H240M223 77V156" stroke="var(--ink)" stroke-width="3"/><text x="238" y="122" font-size="22" font-weight="700" fill="var(--ink)">75 cm</text></svg>
+<h2>Začni jednou místností</h2><p>Zadej její rozměry, rozmísti skříně a napiš, co je v kterém šuplíku. Nebo si to nejdřív zkus na ukázce, kterou pak jedním tlačítkem smažeš.</p>
+<div class="row"><button class="main ph" data-ph="room">Vytvořit z fotek</button><button id="first">Přidat místnost ručně</button><button id="demo">Zkusit ukázku</button></div></section>
+<section id="all"></section>
+<div id="work" hidden>
+<section><div class="row" id="tabs"></div><div id="plan"></div><p id="dim" class="soft"></p>
+<div class="row" id="acts"><button class="main" id="addcab">Přidat skříň</button><button class="ph" data-ph="room">Skříně z fotek</button><button id="mv" aria-pressed="false">Posouvat</button><button id="edroom" aria-label="Upravit místnost">Upravit <span class="desk">místnost</span></button></div>
+<div class="row" id="chips"></div></section>
+<section id="front"></section>
+</div></div></main>
+<div id="shade"></div>
+<nav id="nav" aria-label="Části aplikace"><button data-v="find">Hledat</button><button data-v="plan">Plánek a skříně</button></nav>
+<dialog id="dlg" aria-label="Úpravy"></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

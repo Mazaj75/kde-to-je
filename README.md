@@ -1,0 +1,24 @@
+# Kde to je
+
+Webová aplikace na hledání věcí doma. Nakreslíš si plánek místnosti se skříněmi, zapíšeš, co je v kterém šuplíku, a při hledání uvidíš skříň na plánku i šuplík s výškou nad zemí.
+
+Čisté HTML, CSS a JavaScript, bez sestavování a bez serveru.
+
+## Zapnutí na GitHub Pages
+
+1. **Settings → General → Danger Zone → Change visibility** a zvol **Public**. (Pages ze soukromého repozitáře vyžadují placený plán.)
+2. **Settings → Pages → Build and deployment**: zdroj **Deploy from a branch**, větev **main**, složka **/ (root)**, **Save**.
+3. Za chvíli poběží na `https://mazaj75.github.io/kde-to-je/`.
+
+Každý další push do `main` se nasadí sám.
+
+## Kde jsou data
+
+Místnosti, skříně a věci se ukládají jen v prohlížeči daného zařízení, do repozitáře se nedostanou. Mezi telefonem a počítačem se samy nesynchronizují.
+
+## Vývoj
+
+```
+npm start   # http://localhost:8000
+npm test
+```
