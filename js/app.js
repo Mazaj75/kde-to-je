@@ -1,4 +1,4 @@
-import{load,save,KEY}from'./store.js';
+import{load,save,clean,plain,KEY}from'./store.js';
 import{norm,STOP,words,best}from'./search.js';
 import{PROVIDERS,MSG,getAI,setAI,hasAI,askJSON}from'./ai.js';
 
@@ -116,6 +116,7 @@ function dialog(){
  if(D.kind==='item')h=`<h2>Upravit věc</h2>${fld('name','Název','text','required')}${fld('note','Poznámka nebo jiná slova','text','placeholder="Třeba Canon, fotoaparát"')}<label>Kde leží<select id="d-loc" data-k="loc">${rooms().map(r=>cabsOf(r.id).map(c=>`<optgroup label="${esc(r.name+', '+c.name)}">${c.comps.map((p,i)=>{const v=c.id+'|'+p.id;return`<option value="${esc(v)}"${v===D.loc?' selected':''}>${esc(c.name+', '+label(c,i))}</option>`}).join('')}</optgroup>`).join('')).join('')}</select></label>${foot(true)}`;
  if(D.kind==='photo')h=photoView();
  if(D.kind==='set')h=setView();
+ if(D.kind==='imp')h=impView();
  $('dlg').innerHTML=`<form id="df">${h}</form>`;if(!$('dlg').open)$('dlg').showModal();
 }
 const open=d=>{D=d;dialog()},close=()=>{D=null;$('dlg').close()};
@@ -126,6 +127,7 @@ function place(c,r){for(let y=0;y<=r.d-c.d;y+=10)for(let x=0;x<=r.w-c.w;x+=10)if
 function saveDialog(){
  if(D.kind==='photo')return photoNext();
  if(D.kind==='set')return saveSet();
+ if(D.kind==='imp')return applyImport(false);
  const name=String(D.name).trim();if(!name)return;
  if(D.kind==='room'){const o={...(S.rooms.get(D.id)||{id:uid(),at:Date.now()}),name,w:num(D.w,400,100,2000),d:num(D.d,350,100,2000),door:D.door,pos:num(D.pos,50,0,100)};put('rooms',o);for(const c of cabsOf(o.id)){const n={...c};fit(n,o);if(n.x!==c.x||n.y!==c.y)put('cabs',n)}room=o.id}
  if(D.kind==='cab'){const r=S.rooms.get(room),old=S.cabs.get(D.id),o={...(old||{id:uid(),room}),name,w:num(D.w,80,10,r.w),d:num(D.d,40,10,r.d),side:!!D.side,base:num(D.base,0,0,300),comps:D.comps.map(p=>({id:p.id,t:p.t,n:String(p.n).trim(),h:num(p.h,20,3,300)}))};
@@ -137,7 +139,23 @@ function saveDialog(){
 const openSet=(why='')=>{const c=getAI();open({kind:'set',...c,why,err:''})};
 function setView(){
  const P=PROVIDERS[D.p];
- return `<h2>Nastavení</h2>${D.why?`<p>${esc(D.why)}</p>`:''}<section class="sec"><h3>AI pro fotky a tipy</h3><label>Služba<select id="d-p" data-k="p">${Object.entries(PROVIDERS).map(([k,x])=>`<option value="${k}"${k===D.p?' selected':''}>${x.name}</option>`).join('')}</select></label><p class="soft sm">${P.info} <a href="${P.url}" target="_blank" rel="noopener">Získat klíč</a></p><label>Klíč API<input id="d-key" data-k="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${P.hint}" value="${esc(D.key)}"></label><label>Model<input id="d-model" data-k="model" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(D.model)}"></label><p class="soft sm">Klíč zůstane jen v tomhle prohlížeči a posílá se pouze zvolené službě.</p>${D.err?`<p role="alert" style="color:var(--hit)">${esc(D.err)}</p>`:''}</section><div class="row"><button class="main"${D.busy?' disabled':''}>${D.busy?'Ověřuji…':'Ověřit a uložit'}</button><button type="button" data-a="close">Zavřít</button>${hasAI()?'<button type="button" class="bad" data-a="nokey" style="margin-left:auto">Odebrat klíč</button>':''}</div>`}
+ return `<h2>Nastavení</h2>${D.why?`<p>${esc(D.why)}</p>`:''}<section class="sec"><h3>AI pro fotky a tipy</h3><label>Služba<select id="d-p" data-k="p">${Object.entries(PROVIDERS).map(([k,x])=>`<option value="${k}"${k===D.p?' selected':''}>${x.name}</option>`).join('')}</select></label><p class="soft sm">${P.info} <a href="${P.url}" target="_blank" rel="noopener">Získat klíč</a></p><label>Klíč API<input id="d-key" data-k="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${P.hint}" value="${esc(D.key)}"></label><label>Model<input id="d-model" data-k="model" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(D.model)}"></label><p class="soft sm">Klíč zůstane jen v tomhle prohlížeči a posílá se pouze zvolené službě.</p>${D.err?`<p role="alert" style="color:var(--hit)">${esc(D.err)}</p>`:''}</section><section class="sec" style="border-top:1px solid var(--line);padding-top:14px"><h3>Záloha a přenos</h3><p class="soft sm">Data jsou jen v tomhle zařízení. Zálohu si ulož mimo něj, nebo ji nahraj do aplikace na jiném zařízení.</p><p class="sm">${lastBackup()}</p><div class="row"><button type="button" data-a="export"${S.rooms.size?'':' disabled'}>Uložit zálohu</button><label class="filebtn">Nahrát zálohu<input id="d-imp" type="file" accept=".json,application/json"></label></div></section><div class="row"><button class="main"${D.busy?' disabled':''}>${D.busy?'Ověřuji…':'Uložit klíč'}</button><button type="button" data-a="close">Zavřít</button>${hasAI()?'<button type="button" class="bad" data-a="nokey" style="margin-left:auto">Odebrat klíč</button>':''}</div>`}
+const BK='kde-to-je:zaloha';
+const lastBackup=()=>{let t=0;try{t=+localStorage.getItem(BK)}catch{}return t?'Poslední záloha: '+new Date(t).toLocaleDateString('cs'):'Zálohu zatím nemáš.'};
+async function exportData(){
+ const d=new Date,name=`kde-to-je-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`,f=new File([JSON.stringify(plain(S),null,1)],name,{type:'application/json'});
+ const done=()=>{try{localStorage.setItem(BK,Date.now())}catch{}if(D?.kind==='set')dialog()};
+ // na mobilu nabídka sdílení (Soubory, Disk, e-mail), jinde stažení
+ if(mob()&&navigator.canShare?.({files:[f]}))try{await navigator.share({files:[f]});return done()}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000);done()}
+async function importData(f){
+ let N;try{const j=JSON.parse(await f.text());if(!Array.isArray(j?.rooms)||!Array.isArray(j.cabs))throw 0;N=clean(j)}catch{return toast('Tohle není záloha z Kde to je.')}
+ if(!N.rooms.size)return toast('Záloha je prázdná, nic jsem nezměnil.');
+ if(D?.kind!=='set')return;open({kind:'imp',data:plain(N)})}
+function impView(){const n=D.data;return `<h2>Nahrát zálohu</h2><p>V záloze: místnosti ${n.rooms.length}, skříně ${n.cabs.length}, věci ${n.items.length}.</p>${S.rooms.size?`<p>Tady teď máš: místnosti ${S.rooms.size}, skříně ${S.cabs.size}, věci ${S.items.size}. <b>Nahrazení je smaže.</b> Sloučení přidá, co chybí, a stejné záznamy přepíše verzí ze zálohy.</p>`:''}<div class="row"><button class="main">${S.rooms.size?'Sloučit':'Nahrát'}</button>${S.rooms.size?'<button type="button" class="bad" data-a="replace">Nahradit vše</button>':''}<button type="button" data-a="close">Zrušit</button></div>`}
+function applyImport(all){
+ const back=plain(S),i=D.data,set=o=>{Object.assign(S,clean(o));hits=[];cur=-1;$('q').value='';$('msg').textContent='';$('ai').hidden=true;moving=false;commit();render();results()};
+ set(all?i:{rooms:[...back.rooms,...i.rooms],cabs:[...back.cabs,...i.cabs],items:[...back.items,...i.items]});close();toast('Záloha je nahraná.',()=>set(back))}
 async function saveSet(){
  const me=D,cfg={p:D.p,key:D.key.trim(),model:D.model.trim()||PROVIDERS[D.p].model};if(D.busy)return;
  if(!cfg.key){D.err='Vlož klíč API.';return dialog()}
@@ -248,10 +266,10 @@ const p=e.target.closest('[data-p]')?.dataset.p,i=e.target.closest('[data-i]')?.
  else if(e.target.closest('[data-a=edcab]')){const c=S.cabs.get(cab);open({...JSON.parse(JSON.stringify(c)),kind:'cab'})}};
 $('front').onsubmit=e=>{e.preventDefault();const ns=$('add').value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);ns.forEach(name=>put('items',{id:uid(),name:name.slice(0,120),note:'',cab,comp}));$('add').value='';front();$('add').focus({preventScroll:true})};
 const G=$('dlg');G.addEventListener('close',()=>{D=null;ctl?.abort();ctl=null;PH.forEach(p=>URL.revokeObjectURL(p.url));PH=[]});
-G.addEventListener('change',e=>{if(e.target.id==='d-file')addPhotos([...e.target.files])});
+G.addEventListener('change',e=>{if(e.target.id==='d-imp'&&e.target.files[0])importData(e.target.files[0]);if(e.target.id==='d-file')addPhotos([...e.target.files])});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-ph]')?.dataset.ph;if(m)openPhoto(m)});G.onsubmit=e=>{e.preventDefault();saveDialog()};
 G.oninput=e=>{const t=e.target,k=t.dataset.k;if(!D)return;if(t.dataset.pi){D.list[t.dataset.pi][k]=t.type==='checkbox'?t.checked:t.value;if(D.mode==='room'&&k==='on')dialog();return}if(t.id==='d-pre'){const p=PRE[t.value];Object.assign(D,{pre:t.value,name:t.value.split(',')[0],w:p[0],d:p[1],base:p[2],comps:mk(p[3])});dialog();return}if(t.id==='d-p'){Object.assign(D,{p:t.value,key:getAI().p===t.value?getAI().key:'',model:getAI().p===t.value?getAI().model:PROVIDERS[t.value].model,err:''});dialog();return}if(!k)return;if(t.dataset.ci)D.comps[t.dataset.ci][k]=t.value;else D[k]=t.value};
-G.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;if(a==='close')close();else if(b.dataset.rp){URL.revokeObjectURL(PH[b.dataset.rp].url);PH.splice(b.dataset.rp,1);dialog()}else if(a==='stop'){ctl?.abort()}else if(a==='nokey'){setAI(null);close();toast('Klíč je odebraný.')}else if(a==='back'){D.step='pick';dialog()}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
+G.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;if(a==='close')close();else if(b.dataset.rp){URL.revokeObjectURL(PH[b.dataset.rp].url);PH.splice(b.dataset.rp,1);dialog()}else if(a==='stop'){ctl?.abort()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='nokey'){setAI(null);close();toast('Klíč je odebraný.')}else if(a==='back'){D.step='pick';dialog()}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(b.dataset.rm){D.comps.splice(b.dataset.rm,1);dialog()}else if(b.dataset.ad){D.comps.push({id:uid(),t:b.dataset.ad,h:b.dataset.ad==='d'?60:b.dataset.ad==='p'?30:20,n:''});dialog()}};
 let lw=0;const ro=new ResizeObserver(()=>{if(innerWidth!==lw){lw=innerWidth;if(room){plan();const c=S.cabs.get(cab);if(c&&$('el'))elev(c)}}});ro.observe(document.body);
 
 // jiná karta prohlížeče něco změnila

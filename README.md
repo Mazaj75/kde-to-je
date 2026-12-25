@@ -14,7 +14,7 @@ Každý další push do `main` se nasadí sám.
 
 ## Kde jsou data
 
-Místnosti, skříně a věci se ukládají jen v prohlížeči daného zařízení, do repozitáře se nedostanou. Mezi telefonem a počítačem se samy nesynchronizují.
+Místnosti, skříně a věci se ukládají jen v prohlížeči daného zařízení, do repozitáře se nedostanou. Mezi telefonem a počítačem se samy nesynchronizují, přeneseš je přes **Nastavení → Uložit zálohu / Nahrát zálohu**. Zálohuj pravidelně: vymazání dat prohlížeče smaže i aplikaci.
 
 ## AI
 
