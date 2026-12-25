@@ -38,13 +38,16 @@ Nic z toho nepotřebuje klíč, účet ani placenou službu a fotky neopustí za
 
 Licence modelu a knihovny jsou v `model/LICENCE.md`.
 
-## Na telefonu
+## Instalace a aktualizace
 
-Otevři stránku a přidej ji na plochu (iPhone: Safari → Sdílet → Přidat na plochu, Android: Chrome → ⋮ → Přidat na plochu). Pak se spouští jako aplikace a funguje i bez internetu. Na iPhonu to udělej dřív, než začneš zapisovat, protože aplikace na ploše má data oddělená od Safari.
+Aplikaci jde nainstalovat z prohlížeče: nabídne to sama, nebo **Nastavení → Aplikace → Nainstalovat**. Na iPhonu Safari → Sdílet → Přidat na plochu, a to dřív, než začneš zapisovat, protože aplikace na ploše má data oddělená od Safari.
+
+Novou verzi hledá při spuštění, po návratu do aplikace a každou půlhodinu. Hned po spuštění ji zapne sama, jinak nabídne **Aktualizovat**. Data při tom zůstanou.
 
 ## Vývoj
 
 ```
 npm start   # http://localhost:8000
 npm test
+npm run verze   # před commitem, jinak se změna do telefonů nedostane
 ```

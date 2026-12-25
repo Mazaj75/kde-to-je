@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{readFileSync}from'node:fs';import{otisky}from'../tools/verze.mjs';
+test('sw.js zná aktuální soubory (jinak spusť npm run verze)',()=>{const s=readFileSync(new URL('../sw.js',import.meta.url),'utf8');assert.deepEqual(JSON.parse(s.match(/OTISKY=(\{.*?\});/)[1]),otisky());assert.match(s,/VERZE='\d{4}-\d\d-\d\d-[0-9a-f]{5}'/)});

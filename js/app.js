@@ -6,6 +6,7 @@ import{SLOVA}from'./slovnik.js';
 import{bod,cela,najdi,stav}from'./rozpoznani.js';
 import{kamera,skrin,doPlanu}from'./stena.js';
 import{hrany}from'./hrany.js';
+import{app,nainstalovana,ios,nainstaluj,zapni,hledej,verze,spust}from'./aktualizace.js';
 import{T,layout,rady,boxy,vyska,nazev,sloupec}from'./cleneni.js';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -156,7 +157,8 @@ function setView(){
  const c=getSync();
  const sy=`<section class="sec"><h3>Synchronizace zařízení</h3>${c?`<p>Data se ukládají do <b>${esc(c.repo)}</b>.</p><p class="sm" id="sst">${esc(syncText())}</p><div class="row"><button type="button" data-a="syncnow">Synchronizovat teď</button><button type="button" class="bad" data-a="syncoff">Vypnout</button></div>`:`<p class="soft sm">Data se uloží do tvého soukromého repozitáře na GitHubu. Na každém zařízení vlož token, který smí jen do něj.</p><ol class="sm"><li><a href="${TOKURL}" target="_blank" rel="noopener">Otevři vytvoření tokenu</a>.</li><li>V Repository access zvol Only select repositories a vyber <b>${DEFREPO}</b>.</li><li>Zkontroluj oprávnění Contents: Read and write, potvrď a token zkopíruj sem.</li></ol><label>Repozitář<input id="d-srepo" data-k="srepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="jméno/${DEFREPO}" value="${esc(D.srepo)}"></label><label>Token<input id="d-stok" data-k="stok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(D.stok)}"></label>${errp(D.serr)}<div class="row"><button class="main" data-s="sync"${D.sbusy?' disabled':''}>${D.sbusy?'Připojuji…':'Zapnout synchronizaci'}</button></div>`}</section>`;
  const bk=`<section class="sec"><h3>Záloha</h3><p class="soft sm">Zálohu ulož mimo tohle zařízení. Hodí se i při zapnuté synchronizaci.</p><p class="sm">${lastBackup()}</p><div class="row"><button type="button" data-a="export"${S.rooms.size?'':' disabled'}>Uložit zálohu</button><label class="filebtn">Nahrát zálohu<input id="d-imp" type="file" accept=".json,application/json"></label></div></section>`;
- const home=matchMedia('(display-mode: standalone)').matches?'':'<section class="sec"><h3>Aplikace na ploše</h3><p class="soft sm">iPhone: v Safari Sdílet a Přidat na plochu. Android: v Chromu nabídka ⋮ a Přidat na plochu. Safari jinak může data stránky, kterou týden neotevřeš, smazat. Aplikace na ploše iPhonu má vlastní data, synchronizaci proto zapni přímo v ní.</p></section>';
+ const inst=nainstalovana()?'<p class="soft sm">Aplikace je nainstalovaná.</p>':app.prompt?'<p class="soft sm">Bude mít vlastní ikonu a poběží i bez internetu.</p><div class="row"><button type="button" class="main" data-a="inst">Nainstalovat</button></div>':ios()?'<p class="soft sm">V Safari klepni na Sdílet a Přidat na plochu. Aplikace na ploše má data oddělená od Safari, synchronizaci proto zapni přímo v ní.</p>':'<p class="soft sm">V Chromu otevři nabídku ⋮ a zvol Instalovat aplikaci nebo Přidat na plochu. Pokud ji tam nevidíš, otevři stránku přímo v Chromu, ne uvnitř jiné aplikace.</p>';
+ const home=`<section class="sec"><h3>Aplikace</h3>${inst}<p class="sm" id="upd" role="status">${esc(app.ceka?'Je připravená nová verze.':app.stav||'Nové verze se hledají samy.')}</p><div class="row">${app.ceka?'<button type="button" class="main" data-a="upd">Aktualizovat</button>':'<button type="button" data-a="chk">Zkontrolovat aktualizace</button>'}</div><p class="soft sm" id="ver">${esc(VER&&'Verze '+VER)}</p></section>`;
  return `<h2>Nastavení</h2>${sy}${bk}${home}<div class="row"><button type="button" data-a="close">Zavřít</button></div>`}
 const BK='kde-to-je:zaloha';
 const lastBackup=()=>{let t=0;try{t=+localStorage.getItem(BK)}catch{}return t?'Poslední záloha: '+new Date(t).toLocaleDateString('cs'):'Zálohu zatím nemáš.'};
@@ -216,7 +218,7 @@ async function takePhoto(f){
 function edges(x0,y0,x1,y1){
  const W=(x1-x0)*IMG.width,H=(y1-y0)*IMG.height,w=200,h=clamp(Math.round(w*H/W),40,900),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(IMG,x0*IMG.width,y0*IMG.height,W,H,0,0,w,h);
  const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;return hrany(g,w,h)}
-let turn=0;
+let VER='',turn=0;
 async function look(fn,whole){
  const me=D,t=++turn;D.sug=[];D.whole=whole;D.err='';D.busy='Dívám se…';dialog();
  stav.cb=p=>{if(D!==me)return;D.busy=p<1?`Stahuji rozpoznávání do zařízení… ${Math.round(p*100)} %`:'Dívám se…';const e=$('pb');if(e)e.textContent=D.busy};
@@ -372,7 +374,7 @@ G.onclick=e=>{
   // z překrytých rámečků vybrat nejmenší
   const i=D.bx.map((o,i)=>[o,i]).filter(([o])=>x>=o.b[0]&&x<=o.b[2]&&y>=o.b[1]&&y<=o.b[3]).sort((a,b)=>area(a[0])-area(b[0]))[0]?.[1];
   if(i!==undefined)D.sel=i;else if(D.bx.length<20){D.bx.push({b:[clamp(x-.1,0,.8),clamp(y-.12,0,.76),clamp(x+.1,.2,1),clamp(y+.12,.24,1)],c:'skrin'});D.sel=D.bx.length-1}D.err='';return dialog()}
- const b=e.target.closest('button');if(!b)return;if(b.dataset.wx){D.bx.splice(b.dataset.wx,1);D.sel=-1;return dialog()}if(b.dataset.nm){const i=D.list.indexOf(b.dataset.nm);i<0?addName(b.dataset.nm):D.list.splice(i,1);return dialog()}if(b.dataset.dl){D.list.splice(b.dataset.dl,1);return dialog()}const a=b.dataset.a;if(a==='close')close();else if(a==='wback'){D.step='rohy';dialog()}else if(a==='wdone'){close();go('plan');moving=true;render();toast('Zkontroluj plánek a skříně případně posuň.')}else if(a==='own'){addName($('d-own').value);dialog()}else if(a==='dline'){D.lines.splice(D.sel,1);D.sel=-1;dialog()}else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(cabClick(b))relayout()};
+ const b=e.target.closest('button');if(!b)return;if(b.dataset.wx){D.bx.splice(b.dataset.wx,1);D.sel=-1;return dialog()}if(b.dataset.nm){const i=D.list.indexOf(b.dataset.nm);i<0?addName(b.dataset.nm):D.list.splice(i,1);return dialog()}if(b.dataset.dl){D.list.splice(b.dataset.dl,1);return dialog()}const a=b.dataset.a;if(a==='close')close();else if(a==='wback'){D.step='rohy';dialog()}else if(a==='wdone'){close();go('plan');moving=true;render();toast('Zkontroluj plánek a skříně případně posuň.')}else if(a==='own'){addName($('d-own').value);dialog()}else if(a==='dline'){D.lines.splice(D.sel,1);D.sel=-1;dialog()}else if(a==='inst')nainstaluj();else if(a==='upd')zapni();else if(a==='chk')hledej(true);else if(a==='export')exportData();else if(a==='replace')applyImport(true);else if(a==='syncnow')syncNow();else if(a==='syncoff'){setSync(null);cl=null;sst={};mark();dialog();toast('Synchronizace je vypnutá, data tu zůstala.')}else if(a==='del')remove();else if(a==='rot'){[D.w,D.d]=[D.d,D.w];D.side=!D.side;b.textContent='Otočeno, ulož změnu';['w','d'].forEach(k=>$('d-'+k).value=D[k])}else if(cabClick(b))relayout()};
 let lw=0;const ro=new ResizeObserver(()=>{if(innerWidth!==lw){lw=innerWidth;if(room){plan();const c=S.cabs.get(cab);if(c&&$('el'))elev(c)}}});ro.observe(document.body);
 
 // jiná karta prohlížeče něco změnila
@@ -383,6 +385,15 @@ setInterval(()=>{if(!document.hidden)syncNow()},60000);
 try{localStorage.removeItem('kde-to-je:ai')}catch{}
 render();
 startSync();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// instalace a aktualizace
+const NO='kde-to-je:neinstalovat';
+app.zmena=()=>{if(D?.kind==='set')dialog();bar()};
+function bar(){
+ let no=false;try{no=!!localStorage.getItem(NO)}catch{}
+ const b=$('bar'),m=app.ceka?'upd':app.prompt&&!no&&!nainstalovana()?'inst':'';b.hidden=!m;
+ b.innerHTML=m==='upd'?'<span>Je tu nová verze.</span><button class="main" data-b="upd">Aktualizovat</button>':m?'<span>Měj aplikaci přímo v telefonu nebo počítači.</span><button class="main" data-b="inst">Nainstalovat</button><button data-b="no" aria-label="Už nenabízet">×</button>':''}
+$('bar').onclick=e=>{const b=e.target.closest('[data-b]')?.dataset.b;if(b==='upd')zapni();if(b==='inst')nainstaluj();if(b==='no'){try{localStorage.setItem(NO,1)}catch{}bar()}};
+// nepřerušit rozdělanou práci: otevřené okno, psaní, tažení ani synchronizaci
+spust(()=>!D&&!drag&&!moving&&!running&&!$('add')?.value&&!document.activeElement?.matches('input')).then(()=>verze()).then(v=>{VER=v;if(D?.kind==='set')dialog()});
 // požádat prohlížeč, ať data sám nemaže
 if(S.rooms.size)navigator.storage?.persist?.().catch(()=>{});
